@@ -10,6 +10,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'RU-AI-GETTER'))
 from scrapers.pdf_menu import cca_table, joinville_table, dates_in_text, NO_MEALS
 from scrapers.base_scraper import RestaurantScraper
+from scrapers.florianopolis_trindade_scraper import (
+    BREAKFAST_UNPUBLISHED, FlorianopolisTrindadeScraper,
+)
 
 FIXTURES = Path(__file__).parent / 'fixtures'
 
@@ -53,6 +56,46 @@ class PdfMenuTests(unittest.TestCase):
         self.assertEqual(dates[0], dt.date(2026, 9, 28))
         self.assertEqual(dates[-1], dt.date(2026, 10, 2))
         self.assertEqual(dates_in_text('Cardápio de 26 a 30/10'), [])
+
+    def test_trindade_publishes_main_pdf_without_borrowing_previous_breakfast(self):
+        monday = dt.date(2026, 11, 30)
+        saturday = monday + dt.timedelta(days=5)
+        scraper = FlorianopolisTrindadeScraper()
+        html = (
+            '<a href="previous.pdf">CARDÁPIO CAFÉ DA MANHÃ 23-27.11</a>'
+            '<a href="current.pdf">CARDÁPIO RESTAURANTE UNIVERSITÁRIO 30.11-06.12</a>'
+        )
+        rows = {monday: ['Carne: Frango (almoço)/ Peixe (jantar)'], saturday: ['Arroz']}
+        with patch.object(scraper, 'fetch_html', return_value=html), \
+             patch.object(scraper, 'download_pdf') as download, \
+             patch('scrapers.florianopolis_trindade_scraper.daily_rows', return_value=rows):
+            result = scraper.get_menu_data(monday)
+        download.assert_called_once_with('https://ru.ufsc.br/ru/current.pdf')
+        self.assertEqual(result[monday.isoformat()]['menu'],
+                         [[BREAKFAST_UNPUBLISHED], ['Carne: Frango'], ['Carne: Peixe']])
+        self.assertEqual(result[saturday.isoformat()]['menu'][0], [NO_MEALS])
+
+    def test_trindade_finds_breakfast_with_named_month_even_on_weekend(self):
+        monday = dt.date(2026, 11, 16)
+        saturday = monday + dt.timedelta(days=5)
+        scraper = FlorianopolisTrindadeScraper()
+        html = (
+            '<a href="main.pdf">CARDÁPIO RESTAURANTE UNIVERSITÁRIO 16-22.11</a>'
+            '<a href="breakfast.pdf">CARDÁPIO CAFÉ 16 A 20 NOVEMBRO</a>'
+        )
+        with patch.object(scraper, 'fetch_html', return_value=html), \
+             patch.object(scraper, 'download_pdf'), \
+             patch('scrapers.florianopolis_trindade_scraper.daily_rows',
+                   side_effect=[{monday: ['PÃES', 'Pão']}, {monday: ['Arroz'], saturday: ['Arroz']}]):
+            result = scraper.get_menu_data(saturday)
+        self.assertEqual(result[monday.isoformat()]['menu'][0],
+                         ['Pão', 'Exclusivo para estudantes isentos'])
+
+    def test_trindade_still_requires_main_pdf(self):
+        scraper = FlorianopolisTrindadeScraper()
+        with patch.object(scraper, 'fetch_html', return_value=''):
+            with self.assertRaisesRegex(ValueError, 'PDF de almoço e jantar ausente'):
+                scraper.get_menu_data(dt.date(2026, 11, 30))
 
     def test_current_pdf_uses_content_dates_instead_of_first_link(self):
         scraper = RestaurantScraper()
