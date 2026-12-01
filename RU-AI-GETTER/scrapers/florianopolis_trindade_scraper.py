@@ -9,6 +9,22 @@ from .base_scraper import RestaurantScraper
 from .pdf_menu import clean, dates_in_text, payload
 
 
+MONTHS = ('janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+          'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro')
+BREAKFAST_UNPUBLISHED = 'Cardápio do café da manhã não divulgado'
+
+
+def listed_end(label):
+    named = re.findall(r'\b(\d{1,2})\s+(?:de\s+)?(' + '|'.join(MONTHS) + r')\b', label)
+    numeric = re.findall(r'(\d{1,2})[./](\d{2})(?!\d)', label)
+    if named:
+        day, month = named[-1]
+        return int(day), MONTHS.index(month) + 1
+    if numeric:
+        return tuple(map(int, numeric[-1]))
+    return None
+
+
 def daily_rows(pdf):
     with pdfplumber.open(pdf) as document:
         rows = document.pages[0].extract_table() or []
@@ -46,6 +62,9 @@ class FlorianopolisTrindadeScraper(RestaurantScraper):
     def current_tables(self, date):
         soup = BeautifulSoup(self.fetch_html(self.BASE_URL), 'html.parser')
         tables = {}
+        monday = date - dt.timedelta(days=date.weekday())
+        week = {monday + dt.timedelta(days=n) for n in range(7)}
+        week_dates = {(day.day, day.month) for day in week}
         for anchor in reversed(soup.select('a[href]')):
             if not anchor['href'].lower().endswith('.pdf'):
                 continue
@@ -53,17 +72,12 @@ class FlorianopolisTrindadeScraper(RestaurantScraper):
             period = 'café' if 'café' in label else 'principal'
             if 'cardápio' not in label or period in tables:
                 continue
-            ends = re.findall(r'(\d{1,2})[./](\d{2})(?!\d)', label)
-            if not ends:
-                continue
-            end_day, end_month = ends[-1]
-            if not any((date + dt.timedelta(days=n)).strftime('%d/%m') == f'{int(end_day):02d}/{end_month}'
-                       for n in range(7)):
+            end = listed_end(label)
+            if end not in week_dates:
                 continue
             pdf = self.download_pdf(urljoin(self.BASE_URL, anchor['href']))
             rows = daily_rows(pdf)
-            if date in rows or (period == 'café' and date.weekday() >= 5
-                                and date - dt.timedelta(days=date.weekday()) in rows):
+            if date in rows or (period == 'café' and week.intersection(rows)):
                 tables[period] = rows
             if len(tables) == 2:
                 break
@@ -72,14 +86,16 @@ class FlorianopolisTrindadeScraper(RestaurantScraper):
     def get_menu_data(self, date=None):
         date = date or dt.date.today()
         tables = self.current_tables(date)
-        if 'principal' not in tables or (date.weekday() < 5 and 'café' not in tables):
-            raise ValueError(f'Trindade: PDF de refeições ausente para {date}')
+        if 'principal' not in tables:
+            raise ValueError(f'Trindade: PDF de almoço e jantar ausente para {date}')
         result = {}
         for day, items in tables['principal'].items():
             breakfast = tables.get('café', {}).get(day, [])
             if breakfast:
                 breakfast = [item for item in breakfast if item not in ('PÃES', 'COMPLEMENTOS:')]
                 breakfast.append('Exclusivo para estudantes isentos')
+            elif day.weekday() < 5:
+                breakfast = [BREAKFAST_UNPUBLISHED]
             result[day.isoformat()] = payload(day, [breakfast, *lunch_and_dinner(items)])
         return result
 
