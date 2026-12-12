@@ -26,6 +26,13 @@ class ParserTests(unittest.TestCase):
         self.assertEqual(menus['ru-ii']['2026-10-29']['menu'][0], [UFV.NO_MEALS])
         self.assertEqual(menus['ru-iii']['2026-10-29']['weekday'], 'Quinta-Feira')
 
+    def test_new_ru_ii_label_uses_existing_restaurant(self):
+        for row in self.payload['dados']:
+            row['Refeitorio'] = 'RU - II (Novo)'
+        parsed = UFV.parse_day(self.payload, self.date)
+        self.assertEqual(set(parsed), {'ru-ii'})
+        self.assertTrue(all(parsed['ru-ii']))
+
     def test_bad_source_aborts_instead_of_guessing(self):
         for field, value in [('data', '2025-10-29'), ('Refeitorio', 'RU desconhecido'),
                              ('refeicao_id', '99'), ('composicao', ''), ('categoria', None)]:

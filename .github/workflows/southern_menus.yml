@@ -8,6 +8,10 @@ on:
         description: Publish validated menus to Firebase
         type: boolean
         default: false
+      publish_recess_notices:
+        description: Publish the official 2026–2027 UFSC recess notices
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -15,6 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ufsc:
+    if: ${{ !inputs.publish_recess_notices }}
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     strategy:
@@ -41,3 +46,17 @@ jobs:
           else
             python RU-AI-GETTER/collect_weekly_menus.py "$CAMPUS"
           fi
+  recess-notices:
+    if: ${{ inputs.publish_recess_notices }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Publish and verify catalog notices
+        env:
+          BASE_URL: ${{ secrets.BASE_URI }}
+          FIREBASE_KEY: ${{ secrets.SECRET }}
+        run: python scripts/publish_ufsc_recess_notices.py

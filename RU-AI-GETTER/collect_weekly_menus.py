@@ -22,6 +22,28 @@ CAMPUSES = {
     'trindade': ('ufsc-flo', FlorianopolisTrindadeScraper),
     'joinville': ('ufsc-joi', JoinvilleScraper),
 }
+# Official campus notices, also published to the app catalog.
+RECESS_CLOSURES = {
+    'blumenau': (dt.date(2026, 12, 21), dt.date(2027, 1, 17)),
+    'joinville': (dt.date(2026, 12, 19), dt.date(2027, 1, 10)),
+}
+
+
+def joinville_recess_meals(menus):
+    result = {}
+    closed_from, closed_until = RECESS_CLOSURES['joinville']
+    for key, day in menus.items():
+        date = dt.date.fromisoformat(key)
+        if closed_from <= date <= closed_until:
+            continue
+        if dt.date(2027, 1, 11) <= date <= dt.date(2027, 2, 12):
+            if date.weekday() >= 5:
+                continue
+            day = dict(day, menu=[[NO_MEALS], day['menu'][1], [NO_MEALS]])
+        elif dt.date(2026, 12, 12) <= date <= dt.date(2026, 12, 18):
+            day = dict(day, menu=[[NO_MEALS], day['menu'][1], [NO_MEALS]])
+        result[key] = day
+    return result
 
 
 def validated_week(menus, date):
@@ -67,9 +89,18 @@ def main():
     args = parser.parse_args()
     city, scraper = CAMPUSES[args.campus]
     reference = args.date
+    closure = RECESS_CLOSURES.get(args.campus)
+    if closure and closure[0] <= reference <= closure[1]:
+        print(f'{args.campus}: RU fechado conforme aviso oficial de recesso')
+        return
     if args.campus == 'cca' and reference.weekday() >= 5:
         reference -= dt.timedelta(days=reference.weekday() - 4)
     menus = validated_week(scraper().get_menu_data(reference), args.date)
+    if args.campus == 'joinville':
+        menus = joinville_recess_meals(menus)
+        if not menus:
+            print('joinville: sem atendimento nas datas publicadas, conforme aviso de recesso')
+            return
     if args.upload:
         publish(args.campus, city, menus)
     else:

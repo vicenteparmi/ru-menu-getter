@@ -38,6 +38,7 @@ CLOSED_NOTICES = {
 REFECTORIES = {
     'RU I': ('ru-i',),
     'RU II': ('ru-ii',),
+    'RU - II (Novo)': ('ru-ii',),
     'RU III': ('ru-iii',),
     'RU III (Multiuso)': ('ru-iii',),
     'RU - II e RU III': ('ru-ii', 'ru-iii'),
