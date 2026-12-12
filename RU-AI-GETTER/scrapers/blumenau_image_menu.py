@@ -37,7 +37,7 @@ def plain(text):
 
 def menu_week(image):
     # Both layouts place the printed date range in the banner at the top.
-    header = ' '.join(ocr(image, (.18, .078, .998, .111), 7))
+    header = ' '.join(ocr(image, (.18, .078, .998, .111)))
     match = re.search(r'(\d{2}/\d{2})\s+a\s+(\d{2}/\d{2}/\d{4})', header)
     if not match:
         return None
