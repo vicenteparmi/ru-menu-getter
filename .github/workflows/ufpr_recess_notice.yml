@@ -1,0 +1,27 @@
+name: UFPR Politecnico recess notice
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/publish_ufpr_recess_notice.py', '.github/workflows/ufpr_recess_notice.yml']
+  schedule:
+    - cron: '13 8 11,12 1 *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ufpr-politecnico-recess-notice
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Update notice and verify read-back
+        env:
+          FIREBASE_KEY: ${{ secrets.SECRET }}
+          BASE_URL: ${{ secrets.BASE_URI }}
+        run: python scripts/publish_ufpr_recess_notice.py
