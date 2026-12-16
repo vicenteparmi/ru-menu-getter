@@ -8,7 +8,9 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from UFV import Firebase
 
-GENERAL_TITLE = 'Horário do RU no recesso 2026/2027'
+GENERAL_TITLE = 'Horário do RU no recesso 2026/2027'  # Previous title, for safe migration.
+CLOSED_TITLE = 'Recesso'
+SPECIAL_TITLE = 'Horário especial'
 POLY = 'menus/cwb/rus/ru-politecnico'
 POLY_OLD = ('Recesso do RU Politécnico',
             'Fechado de 21/12/2026 a 10/01/2027, conforme comunicado da UFPR.')
@@ -62,14 +64,17 @@ NOTICES = {
 def plan(path, entry, today):
     phases = NOTICES[path]
     actual = (entry.get('messageTitle'), entry.get('messageContent'))
-    owns_notice = actual in {(GENERAL_TITLE, note) for _, note in phases}
+    is_closed = path in {POLY, 'menus/cwb/rus/ru-botanico', 'menus/cwb/rus/ru-agrarias',
+                         'menus/tol/rus/ru-toledo'}
+    title = CLOSED_TITLE if is_closed else SPECIAL_TITLE
+    owns_notice = actual in {(name, note) for _, note in phases for name in (title, GENERAL_TITLE)}
     owns_notice = owns_notice or (path == POLY and actual == POLY_OLD)
     current = next((note for end, note in phases if end is None or today < end), None)
     if current is None:
         return {'displayMessage': False, 'messageTitle': None, 'messageContent': None} if owns_notice else {}
     if entry.get('displayMessage') and not owns_notice:
         raise ValueError('outro aviso ativo preservado')
-    return {'displayMessage': True, 'messageTitle': GENERAL_TITLE, 'messageContent': current}
+    return {'displayMessage': True, 'messageTitle': title, 'messageContent': current}
 
 
 def apply(firebase, today):

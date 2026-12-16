@@ -2,7 +2,7 @@ import datetime as dt
 import unittest
 
 from scripts.publish_ufpr_recess_notice import (
-    GENERAL_TITLE, JAN2, JAN4, JAN11, NOTICES, POLY, POLY_OLD, REBOUCAS,
+    CLOSED_TITLE, GENERAL_TITLE, JAN2, JAN4, JAN11, NOTICES, POLY, POLY_OLD, REBOUCAS, SPECIAL_TITLE,
     SHARED_UTFPR, WITHDRAWN_TITLE, apply, plan,
 )
 
@@ -37,6 +37,8 @@ class UfprRecessTests(unittest.TestCase):
         apply(db, NOW)
         self.assertEqual(sum(bool(x.get('displayMessage')) for x in db.entries.values()), 10)
         self.assertIn('19/12/2026', db.entries[POLY]['messageContent'])
+        self.assertEqual(db.entries[POLY]['messageTitle'], CLOSED_TITLE)
+        self.assertEqual(db.entries[CENTRAL]['messageTitle'], SPECIAL_TITLE)
         self.assertEqual(db.entries[POLY]['status'], 'beta')
         self.assertIn('24, 25 e 31/12', db.entries[CEM]['messageContent'])
         apply(db, JAN2)
@@ -67,6 +69,13 @@ class UfprRecessTests(unittest.TestCase):
         apply(db, NOW)
         self.assertEqual(entry['messageContent'], 'Outro')
         self.assertTrue(entry['displayMessage'])
+
+    def test_migrate_previous_title_without_changing_the_body(self):
+        body = NOTICES[CENTRAL][0][1]
+        entry = {'displayMessage': True, 'messageTitle': GENERAL_TITLE, 'messageContent': body}
+        self.assertEqual(plan(CENTRAL, entry, NOW), {
+            'displayMessage': True, 'messageTitle': SPECIAL_TITLE, 'messageContent': body,
+        })
 
     def test_preserve_other_active_notice(self):
         db = FakeFirebase()
