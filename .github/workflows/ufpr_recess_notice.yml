@@ -1,10 +1,12 @@
-name: UFPR Politecnico recess notice
+name: UFPR recess notices
 on:
   push:
     branches: [main]
     paths: ['scripts/publish_ufpr_recess_notice.py', '.github/workflows/ufpr_recess_notice.yml']
   schedule:
-    - cron: '13 8 11,12 1 *'
+    - cron: '13 8 19,20 12 *'
+    - cron: '13 8 2,3,4,5,11,12,27,28 1 *'
+    - cron: '13 8 15,16 2 *'
   workflow_dispatch:
 permissions:
   contents: read
