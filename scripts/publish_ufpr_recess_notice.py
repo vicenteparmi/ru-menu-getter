@@ -14,6 +14,10 @@ POLY = 'menus/cwb/rus/ru-politecnico'
 POLY_OLD = ('Recesso do RU Politécnico',
             'Fechado de 21/12/2026 a 10/01/2027, conforme comunicado da UFPR.')
 REBOUCAS = 'menus/cwb/rus/ru-reboucas'
+SHARED_REBOUCAS = 'menus/utf/rus/ru-utfpr'
+VOUCHER_TITLE = 'Vouchers da UFPR no RU Rebouças'
+# UFPR serves its Rebouças users at the UTFPR Centro cafeteria:
+# https://p4e.ufpr.br/ru/unidades/
 JAN2, JAN4, JAN11, JAN27, FEB15 = (dt.date.fromisoformat(day) for day in
     ('2027-01-02', '2027-01-04', '2027-01-11', '2027-01-27', '2027-02-15'))
 
@@ -60,19 +64,23 @@ NOTICES = {
 
 def plan(path, entry, today):
     phases = NOTICES[path]
+    title = VOUCHER_TITLE if path == REBOUCAS else GENERAL_TITLE
     actual = (entry.get('messageTitle'), entry.get('messageContent'))
-    owns_notice = actual in {(GENERAL_TITLE, note) for _, note in phases}
+    owns_notice = actual in {(title, note) for _, note in phases}
+    owns_notice = owns_notice or (path == REBOUCAS and
+                                  actual in {(GENERAL_TITLE, note) for _, note in phases})
     owns_notice = owns_notice or (path == POLY and actual == POLY_OLD)
     current = next((note for end, note in phases if end is None or today < end), None)
     if current is None:
         return {'displayMessage': False, 'messageTitle': None, 'messageContent': None} if owns_notice else {}
     if entry.get('displayMessage') and not owns_notice:
         raise ValueError('outro aviso ativo preservado')
-    return {'displayMessage': True, 'messageTitle': GENERAL_TITLE, 'messageContent': current}
+    return {'displayMessage': True, 'messageTitle': title, 'messageContent': current}
 
 
 def dedicated_reboucas(firebase):
-    # Never repurpose the standalone UTFPR unit: only a dedicated Rebouças card.
+    # Prefer a dedicated ficha when present. The shared fallback changes
+    # only the UFPR voucher notice, never the cafeteria's general hours.
     restaurants = firebase.call('menus/cwb/rus') or {}
     matches = []
     for key, entry in restaurants.items():
@@ -88,10 +96,7 @@ def dedicated_reboucas(firebase):
 def apply(firebase, today):
     changes, expected, issues = {}, {}, []
     for key in NOTICES:
-        path = dedicated_reboucas(firebase) if key == REBOUCAS else key
-        if not path:
-            print('Rebouças: sem ficha própria confirmada no catálogo; nenhum efeito sobre a UTFPR.')
-            continue
+        path = (dedicated_reboucas(firebase) or SHARED_REBOUCAS) if key == REBOUCAS else key
         entry = firebase.call(path)
         if not entry or not entry.get('name'):
             issues.append(f'{path}: unidade ausente no catálogo')
