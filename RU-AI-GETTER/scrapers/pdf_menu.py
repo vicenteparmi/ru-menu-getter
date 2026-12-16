@@ -41,26 +41,37 @@ def joinville_table(table):
     if dates[0].weekday() != 0 or dates != [dates[0]+dt.timedelta(days=n) for n in range(7)]:
         raise ValueError('Joinville dates do not form a Monday-Sunday week')
     breakfast = [i for i, row in enumerate(table) if clean(row[0]).startswith('CAFÉ DA MANHÃ')]
-    main = [i for i, row in enumerate(table) if clean(row[0]).startswith('ALMOÇO / JANTAR')]
+    main = [i for i, row in enumerate(table) if
+            clean(row[0]).startswith('ALMOÇO / JANTAR') or
+            re.fullmatch(r'SOMENTE ALMOÇO(?: \(.*\))?', clean(row[0]))]
     if len(breakfast) != 1 or len(main) != 1 or not index < breakfast[0] < main[0]:
         raise ValueError('Joinville meal sections changed')
+    main_index = main[0]
+    lunch_only = clean(table[main_index][0]).startswith('SOMENTE ALMOÇO')
+    breakfast_rows = table[breakfast[0]+1:main_index]
+    main_rows = table[main_index+1:]
+    breakfast_closed = (len(breakfast_rows) == 1 and
+                        clean(breakfast_rows[0][0]) == 'SEM ATENDIMENTO' and
+                        all(cell is None for cell in breakfast_rows[0][1:]))
+    weekend_closed = (lunch_only and all(row[6] is None for row in main_rows) and
+                      [clean(row[5]) for row in main_rows if clean(row[5])] == ['SEM ATENDIMENTO'])
     result = {}
     for col, date in enumerate(dates):
-        morning = [clean(row[col]) for row in table[breakfast[0]+1:main[0]] if clean(row[col])]
+        morning = [clean(row[col]) for row in breakfast_rows if clean(row[col])]
         if col >= 5 and not morning:
             morning = [clean(row[5]) for row in table[breakfast[0]+1:main[0]] if clean(row[5])]
-        if 'SEM ATENDIMENTO' in morning:
+        if breakfast_closed or 'SEM ATENDIMENTO' in morning:
             morning = []
         elif len(morning) < 3:
             raise ValueError('Incomplete Joinville breakfast')
         else:
             morning.append('Exclusivo para alunos isentos de pagamento')
-        items = [clean(row[col]) for row in table[main[0]+1:] if clean(row[col])]
-        if 'SEM ATENDIMENTO' in items:
+        items = [clean(row[col]) for row in main_rows if clean(row[col])]
+        if (weekend_closed and col >= 5) or 'SEM ATENDIMENTO' in items:
             items = []
         elif len(items) < 5 or not any('Arroz' in item for item in items):
             raise ValueError('Incomplete Joinville lunch/dinner')
-        result[date.isoformat()] = payload(date, [morning, items, items.copy()])
+        result[date.isoformat()] = payload(date, [morning, items, [] if lunch_only else items.copy()])
     return result
 
 

@@ -39,6 +39,34 @@ class PdfMenuTests(unittest.TestCase):
         self.assertIn('Pão tipo francês c/ geléia', result['2026-10-29']['menu'][0])
         self.assertIn('Exclusivo para alunos isentos de pagamento', result['2026-10-29']['menu'][0])
 
+    def joinville_lunch_only_table(self):
+        # Mirrors the merged-cell layout in the official PDF for 14–20 Dec 2026.
+        return [
+            [(dt.date(2026, 12, 14) + dt.timedelta(days=n)).strftime('%d/%m/%Y')
+             for n in range(7)],
+            ['CAFÉ DA MANHÃ'] + [None] * 6,
+            ['SEM ATENDIMENTO'] + [None] * 6,
+            ['SOMENTE ALMOÇO (11:00 ÀS 13:30)'] + [None] * 6,
+            *[[dish] * 5 + ['SEM ATENDIMENTO' if i == 0 else '', None]
+              for i, dish in enumerate(['Arroz', 'Feijão', 'Salada', 'Frango', 'Fruta'])],
+        ]
+
+    def test_joinville_lunch_only_with_merged_closures(self):
+        result = joinville_table(self.joinville_lunch_only_table())
+        for day in range(14, 19):
+            breakfast, lunch, dinner = result[f'2026-12-{day}']['menu']
+            self.assertEqual(breakfast, [NO_MEALS])
+            self.assertIn('Arroz', lunch)
+            self.assertEqual(dinner, [NO_MEALS])
+        for day in (19, 20):
+            self.assertEqual(result[f'2026-12-{day}']['menu'], [[NO_MEALS]] * 3)
+
+    def test_joinville_lunch_only_does_not_assume_a_blank_weekend_is_closed(self):
+        table = self.joinville_lunch_only_table()
+        table[4][5] = ''
+        with self.assertRaisesRegex(ValueError, 'Incomplete Joinville lunch/dinner'):
+            joinville_table(table)
+
     def test_changed_layout_is_rejected(self):
         with self.assertRaises(ValueError):
             cca_table([['unknown']], 'Cardápio de 26 à 30/10/2026')
