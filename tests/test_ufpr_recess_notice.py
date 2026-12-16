@@ -2,7 +2,8 @@ import datetime as dt
 import unittest
 
 from scripts.publish_ufpr_recess_notice import (
-    GENERAL_TITLE, JAN2, JAN4, JAN11, NOTICES, POLY, POLY_OLD, REBOUCAS, SHARED_REBOUCAS, VOUCHER_TITLE, apply, plan,
+    GENERAL_TITLE, JAN2, JAN4, JAN11, NOTICES, POLY, POLY_OLD, REBOUCAS,
+    SHARED_UTFPR, WITHDRAWN_TITLE, apply, plan,
 )
 
 NOW = dt.date(2026, 12, 16)
@@ -31,10 +32,10 @@ class FakeFirebase:
 
 
 class UfprRecessTests(unittest.TestCase):
-    def test_publish_phase_and_expire_without_changing_status(self):
+    def test_publish_phase_and_expire_without_touching_utfpr_or_status(self):
         db = FakeFirebase()
         apply(db, NOW)
-        self.assertEqual(sum(bool(x.get('displayMessage')) for x in db.entries.values()), 11)
+        self.assertEqual(sum(bool(x.get('displayMessage')) for x in db.entries.values()), 10)
         self.assertIn('19/12/2026', db.entries[POLY]['messageContent'])
         self.assertEqual(db.entries[POLY]['status'], 'beta')
         self.assertIn('24, 25 e 31/12', db.entries[CEM]['messageContent'])
@@ -45,16 +46,27 @@ class UfprRecessTests(unittest.TestCase):
         self.assertTrue(db.entries[POLY]['displayMessage'])
         apply(db, JAN11)
         self.assertFalse(db.entries[POLY]['displayMessage'])
-        self.assertEqual(db.entries[SHARED_REBOUCAS]['name'], 'UTFPR Centro')
-        self.assertEqual(db.entries[SHARED_REBOUCAS]['status'], 'online')
-        self.assertEqual(db.entries[SHARED_REBOUCAS]['messageTitle'], VOUCHER_TITLE)
-        self.assertIn('vouchers', db.entries[SHARED_REBOUCAS]['messageContent'])
+        self.assertEqual(db.entries['menus/utf/rus/ru-utfpr'], {'name': 'UTFPR Centro', 'status': 'online'})
 
-    def test_reboucas_prefers_a_dedicated_record(self):
+    def test_reboucas_is_skipped_even_if_a_dedicated_record_exists(self):
         db = FakeFirebase(reboucas=True)
         apply(db, NOW)
-        self.assertIn('vouchers', db.entries[REBOUCAS]['messageContent'])
-        self.assertNotIn('displayMessage', db.entries[SHARED_REBOUCAS])
+        self.assertFalse(db.entries[REBOUCAS]['displayMessage'])
+
+    def test_remove_only_withdrawn_voucher_banner_from_shared_unit(self):
+        db = FakeFirebase()
+        entry = db.entries[SHARED_UTFPR]
+        entry.update(displayMessage=True, messageTitle=WITHDRAWN_TITLE,
+                     messageContent=NOTICES[REBOUCAS][0][1])
+        apply(db, NOW)
+        self.assertFalse(entry['displayMessage'])
+        self.assertIsNone(entry['messageTitle'])
+        self.assertIsNone(entry['messageContent'])
+        self.assertEqual(entry['status'], 'online')
+        entry.update(displayMessage=True, messageTitle='Aviso da UTFPR', messageContent='Outro')
+        apply(db, NOW)
+        self.assertEqual(entry['messageContent'], 'Outro')
+        self.assertTrue(entry['displayMessage'])
 
     def test_preserve_other_active_notice(self):
         db = FakeFirebase()

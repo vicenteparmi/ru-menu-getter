@@ -3,7 +3,6 @@ import datetime as dt
 import os
 from pathlib import Path
 import sys
-import unicodedata
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -14,10 +13,8 @@ POLY = 'menus/cwb/rus/ru-politecnico'
 POLY_OLD = ('Recesso do RU Politécnico',
             'Fechado de 21/12/2026 a 10/01/2027, conforme comunicado da UFPR.')
 REBOUCAS = 'menus/cwb/rus/ru-reboucas'
-SHARED_REBOUCAS = 'menus/utf/rus/ru-utfpr'
-VOUCHER_TITLE = 'Vouchers da UFPR no RU Rebouças'
-# UFPR serves its Rebouças users at the UTFPR Centro cafeteria:
-# https://p4e.ufpr.br/ru/unidades/
+SHARED_UTFPR = 'menus/utf/rus/ru-utfpr'
+WITHDRAWN_TITLE = 'Vouchers da UFPR no RU Rebouças'
 JAN2, JAN4, JAN11, JAN27, FEB15 = (dt.date.fromisoformat(day) for day in
     ('2027-01-02', '2027-01-04', '2027-01-11', '2027-01-27', '2027-02-15'))
 
@@ -64,45 +61,38 @@ NOTICES = {
 
 def plan(path, entry, today):
     phases = NOTICES[path]
-    title = VOUCHER_TITLE if path == REBOUCAS else GENERAL_TITLE
     actual = (entry.get('messageTitle'), entry.get('messageContent'))
-    owns_notice = actual in {(title, note) for _, note in phases}
-    owns_notice = owns_notice or (path == REBOUCAS and
-                                  actual in {(GENERAL_TITLE, note) for _, note in phases})
+    owns_notice = actual in {(GENERAL_TITLE, note) for _, note in phases}
     owns_notice = owns_notice or (path == POLY and actual == POLY_OLD)
     current = next((note for end, note in phases if end is None or today < end), None)
     if current is None:
         return {'displayMessage': False, 'messageTitle': None, 'messageContent': None} if owns_notice else {}
     if entry.get('displayMessage') and not owns_notice:
         raise ValueError('outro aviso ativo preservado')
-    return {'displayMessage': True, 'messageTitle': title, 'messageContent': current}
-
-
-def dedicated_reboucas(firebase):
-    # Prefer a dedicated ficha when present. The shared fallback changes
-    # only the UFPR voucher notice, never the cafeteria's general hours.
-    restaurants = firebase.call('menus/cwb/rus') or {}
-    matches = []
-    for key, entry in restaurants.items():
-        if not isinstance(entry, dict) or not entry.get('name'):
-            continue
-        name = unicodedata.normalize('NFKD', entry['name'].lower())
-        name = ''.join(ch for ch in name if not unicodedata.combining(ch))
-        if 'reboucas' in name or key == 'ru-reboucas':
-            matches.append(f'menus/cwb/rus/{key}')
-    return matches[0] if len(matches) == 1 else None
+    return {'displayMessage': True, 'messageTitle': GENERAL_TITLE, 'messageContent': current}
 
 
 def apply(firebase, today):
     changes, expected, issues = {}, {}, []
-    for key in NOTICES:
-        path = (dedicated_reboucas(firebase) or SHARED_REBOUCAS) if key == REBOUCAS else key
+    # Withdraw only the exact notice from the cancelled shared-card rollout.
+    # This check is safe if that version of the workflow never published it.
+    entry = firebase.call(SHARED_UTFPR) or {}
+    withdrawn_notes = {note for _, note in NOTICES[REBOUCAS]}
+    if entry.get('messageTitle') == WITHDRAWN_TITLE and entry.get('messageContent') in withdrawn_notes:
+        cleanup = {'displayMessage': False, 'messageTitle': None, 'messageContent': None}
+        changes.update({f'{SHARED_UTFPR}/{key}': value for key, value in cleanup.items()})
+        expected[SHARED_UTFPR] = cleanup
+    else:
+        print('UTFPR Centro: sem aviso compartilhado de Rebouças a retirar.')
+    for path in NOTICES:
+        if path == REBOUCAS:
+            continue
         entry = firebase.call(path)
         if not entry or not entry.get('name'):
             issues.append(f'{path}: unidade ausente no catálogo')
             continue
         try:
-            desired = plan(key, entry, today)
+            desired = plan(path, entry, today)
         except ValueError as error:
             issues.append(f'{path}: {error}')
             continue
