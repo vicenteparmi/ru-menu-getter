@@ -7,7 +7,11 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import requests
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'RU-AI-GETTER'))
+from collect_weekly_menus import main as collect_ufsc_menu
+from collection_pauses import parse_pauses
 from scrapers.pdf_menu import cca_table, joinville_table, dates_in_text, NO_MEALS
 from scrapers.base_scraper import RestaurantScraper
 from scrapers.florianopolis_trindade_scraper import (
@@ -118,6 +122,94 @@ class PdfMenuTests(unittest.TestCase):
             result = scraper.get_menu_data(saturday)
         self.assertEqual(result[monday.isoformat()]['menu'][0],
                          ['Pão', 'Exclusivo para estudantes isentos'])
+
+    pauses = ((dt.date(2026, 12, 21), dt.date(2027, 2, 21)),)
+
+    def test_trindade_closure_skips_collection_on_both_boundary_dates(self):
+        for day in ('2026-12-21', '2027-02-21'):
+            with self.subTest(day=day), \
+                 patch.object(sys, 'argv', ['collect_weekly_menus.py', 'trindade', '--date', day]), \
+                 patch('collect_weekly_menus.load_collection_pauses', return_value=self.pauses), \
+                 patch.object(FlorianopolisTrindadeScraper, 'get_menu_data') as fetch, \
+                 patch('sys.stdout', new_callable=io.StringIO) as output:
+                collect_ufsc_menu()
+                fetch.assert_not_called()
+                self.assertIn('RU fechado', output.getvalue())
+
+    def test_trindade_closure_does_not_skip_adjacent_dates(self):
+        for day in ('2026-12-20', '2027-02-22'):
+            with self.subTest(day=day), \
+                 patch.object(sys, 'argv', ['collect_weekly_menus.py', 'trindade', '--date', day]), \
+                 patch('collect_weekly_menus.load_collection_pauses', return_value=self.pauses), \
+                 patch.object(FlorianopolisTrindadeScraper, 'get_menu_data', return_value={
+                     day: {'menu': [[NO_MEALS], ['Arroz'], [NO_MEALS]]},
+                 }) as fetch, patch('sys.stdout', new_callable=io.StringIO):
+                collect_ufsc_menu()
+                fetch.assert_called_once_with(dt.date.fromisoformat(day))
+
+    def test_on_open_day_publish_drops_paused_days_of_same_week(self):
+        monday, tuesday = '2026-12-21', '2026-12-22'
+        menus = {day: {'menu': [[NO_MEALS], ['Arroz'], [NO_MEALS]]} for day in (monday, tuesday)}
+        with patch.object(sys, 'argv', ['collect_weekly_menus.py', 'trindade', '--date', monday, '--upload']), \
+             patch('collection_pauses.os.environ', {'BASE_URL': 'https://example.org', 'FIREBASE_KEY': 'fake'}), \
+             patch('collection_pauses.Firebase') as firebase, \
+             patch.object(FlorianopolisTrindadeScraper, 'get_menu_data', return_value=menus), \
+             patch('collect_weekly_menus.publish') as publish:
+            firebase.return_value.call.return_value = {'break': {'startDate': tuesday, 'endDate': tuesday}}
+            collect_ufsc_menu()
+            firebase.return_value.call.assert_called_once_with('menus/ufsc-flo/rus/trindade/collectionPauses')
+            publish.assert_called_once_with('trindade', 'ufsc-flo', {monday: menus[monday]})
+
+    def test_pause_config_failure_aborts_before_collecting_or_publishing(self):
+        for invalid in (OSError('failure'), {'bad': {'startDate': '2026-02-30', 'endDate': '2026-02-31'}}):
+            with self.subTest(invalid=invalid), \
+                 patch.object(sys, 'argv', ['collect_weekly_menus.py', 'trindade', '--upload']), \
+                 patch('collection_pauses.os.environ', {'BASE_URL': 'https://example.org', 'FIREBASE_KEY': 'fake'}), \
+                 patch('collection_pauses.Firebase') as firebase, \
+                 patch.object(FlorianopolisTrindadeScraper, 'get_menu_data') as fetch, \
+                 patch('collect_weekly_menus.publish') as publish, \
+                 patch('sys.stderr', new_callable=io.StringIO):
+                if isinstance(invalid, OSError):
+                    firebase.return_value.call.side_effect = invalid
+                else:
+                    firebase.return_value.call.return_value = invalid
+                with self.assertRaises(SystemExit) as exc:
+                    collect_ufsc_menu()
+                self.assertEqual(exc.exception.code, 1)
+                fetch.assert_not_called()
+                publish.assert_not_called()
+
+    def test_absent_config_and_multiple_intervals(self):
+        self.assertEqual(parse_pauses(None), ())
+        self.assertEqual(len(parse_pauses({
+            'one': {'startDate': '2026-12-21', 'endDate': '2026-12-23'},
+            'two': {'startDate': '2027-02-21', 'endDate': '2027-02-21'},
+        })), 2)
+        for value in ([], {'one': {'startDate': '2027-02-22', 'endDate': '2027-02-21'}}):
+            with self.assertRaises(ValueError):
+                parse_pauses(value)
+
+    def test_exact_pdf_after_removed_or_invalid_link(self):
+        date = dt.date(2026, 10, 26)
+        scraper = RestaurantScraper()
+        missing = requests.Response()
+        missing.status_code = 404
+        match = 'Cardápio de 26 a 30/10/2026'
+        html = '<a href="gone.pdf">a</a><a href="notpdf.pdf">b</a><a href="current.pdf">c</a>'
+        pdf = io.BytesIO(b'%PDF-')
+        with patch.object(scraper, 'fetch_html', return_value=html), \
+             patch.object(scraper, 'download_pdf', side_effect=[
+                 requests.HTTPError(response=missing), ValueError('não é PDF'), pdf
+             ]) as download, patch.object(scraper, 'extract_text_from_pdf', return_value=match):
+            self.assertEqual(scraper.current_pdf('https://ru.example/', date), (pdf, match))
+        self.assertEqual(download.call_count, 3)
+
+    def test_transient_pdf_error_keeps_failure_visible(self):
+        scraper = RestaurantScraper()
+        with patch.object(scraper, 'fetch_html', return_value='<a href="menu.pdf">a</a>'), \
+             patch.object(scraper, 'download_pdf', side_effect=requests.ConnectTimeout):
+            with self.assertRaises(requests.ConnectTimeout):
+                scraper.current_pdf('https://ru.example/', dt.date(2026, 10, 26))
 
     def test_trindade_still_requires_main_pdf(self):
         scraper = FlorianopolisTrindadeScraper()

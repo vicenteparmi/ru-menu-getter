@@ -14,6 +14,7 @@ from scrapers.pdf_menu import NO_MEALS
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from UFV import Firebase
+from collection_pauses import load_collection_pauses, is_paused
 
 CAMPUSES = {
     'blumenau': ('ufsc-blu', BlumenauScraper),
@@ -22,20 +23,12 @@ CAMPUSES = {
     'trindade': ('ufsc-flo', FlorianopolisTrindadeScraper),
     'joinville': ('ufsc-joi', JoinvilleScraper),
 }
-# Official campus notices, also published to the app catalog.
-RECESS_CLOSURES = {
-    'blumenau': (dt.date(2026, 12, 21), dt.date(2027, 1, 17)),
-    'joinville': (dt.date(2026, 12, 19), dt.date(2027, 1, 10)),
-}
 
 
 def joinville_recess_meals(menus):
     result = {}
-    closed_from, closed_until = RECESS_CLOSURES['joinville']
     for key, day in menus.items():
         date = dt.date.fromisoformat(key)
-        if closed_from <= date <= closed_until:
-            continue
         if dt.date(2027, 1, 11) <= date <= dt.date(2027, 2, 12):
             if date.weekday() >= 5:
                 continue
@@ -86,16 +79,24 @@ def main():
     parser.add_argument('--date', type=dt.date.fromisoformat,
                         default=dt.datetime.now(ZoneInfo('America/Sao_Paulo')).date())
     parser.add_argument('--upload', action='store_true')
+    parser.add_argument('--pause-config', type=Path, help='Local collectionPauses map (dry-run only)')
     args = parser.parse_args()
     city, scraper = CAMPUSES[args.campus]
     reference = args.date
-    closure = RECESS_CLOSURES.get(args.campus)
-    if closure and closure[0] <= reference <= closure[1]:
-        print(f'{args.campus}: RU fechado conforme aviso oficial de recesso')
+    if args.upload and args.pause_config is not None:
+        parser.error('--pause-config cannot be used with --upload')
+    try:
+        pauses = load_collection_pauses(city, args.campus, args.pause_config, args.upload)
+    except (ValueError, RuntimeError) as exc:
+        parser.exit(status=1, message=f'{args.campus}: {exc}\n')
+    if is_paused(reference, pauses):
+        print(f'{args.campus}: RU fechado para coleta no período configurado')
         return
     if args.campus == 'cca' and reference.weekday() >= 5:
         reference -= dt.timedelta(days=reference.weekday() - 4)
-    menus = validated_week(scraper().get_menu_data(reference), args.date)
+    active_menus = {key: day for key, day in scraper().get_menu_data(reference).items()
+                    if not is_paused(dt.date.fromisoformat(key), pauses)}
+    menus = validated_week(active_menus, args.date)
     if args.campus == 'joinville':
         menus = joinville_recess_meals(menus)
         if not menus:

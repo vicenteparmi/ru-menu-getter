@@ -9,8 +9,13 @@ import sys
 import json
 import tempfile
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, date
+from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
+
+# This scheduled job runs from UTFPR/, but the shared policy is at repository root.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
+from collection_pauses import is_paused, load_collection_pauses
 
 # Carregar variáveis de ambiente
 load_dotenv()
@@ -92,11 +97,15 @@ def main():
     log_info("UTFPR Menu Scraper - Iniciando processamento")
     log_info("=" * 60)
     
-    # Verificar variáveis de ambiente
-    if not os.environ.get("BASE_URL") or not os.environ.get("FIREBASE_KEY"):
-        log_warning("Variáveis de ambiente do Firebase não configuradas")
-        log_warning("BASE_URL e FIREBASE_KEY devem estar definidas")
-    
+    try:
+        pauses = load_collection_pauses('utf', 'ru-utfpr', required=True)
+    except (ValueError, RuntimeError) as error:
+        log_error(str(error))
+        return 1
+    if is_paused(datetime.now(ZoneInfo('America/Sao_Paulo')).date(), pauses):
+        log_info("RU em pausa hoje; PDFs não consultados.")
+        return 0
+
     # MODO TESTE: usar arquivo local se existir
     test_pdf = Path(__file__).parent / "test_menu.pdf"
     if test_pdf.exists():
@@ -122,6 +131,7 @@ def main():
     # Processar cada PDF
     total_processed = 0
     total_uploaded = 0
+    total_paused = 0
     
     for pdf_file in pdf_files:
         log_info(f"\n{'=' * 60}")
@@ -135,6 +145,13 @@ def main():
             if menu_data:
                 total_processed += 1
                 
+                menu_data = {day: payload for day, payload in menu_data.items()
+                             if not is_paused(date.fromisoformat(day), pauses)}
+                if not menu_data:
+                    total_paused += 1
+                    log_info("Todos os dias do PDF estão em pausa; nada enviado.")
+                    continue
+
                 # Fazer upload para Firebase
                 log_info("Enviando para Firebase...")
                 success = upload_utfpr_menu_to_firebase(menu_data=menu_data)
@@ -170,7 +187,7 @@ def main():
         except Exception as e:
             log_warning(f"Erro ao remover diretório temporário: {e}")
     
-    return 0 if total_uploaded == len(pdf_files) else 1
+    return 0 if total_uploaded + total_paused == len(pdf_files) else 1
 
 
 if __name__ == "__main__":

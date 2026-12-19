@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, fix/unicamp-collection]
-    paths: ['UNICAMP.rb', 'test_unicamp.rb', 'tests/fixtures/unicamp-*', '.github/workflows/unicamp_menu.yml']
+    paths: ['UNICAMP.rb', 'collection_pauses.rb', 'test_unicamp.rb', 'tests/fixtures/unicamp-*', '.github/workflows/unicamp_menu.yml']
   pull_request:
-    paths: ['UNICAMP.rb', 'test_unicamp.rb', 'tests/fixtures/unicamp-*', '.github/workflows/unicamp_menu.yml']
+    paths: ['UNICAMP.rb', 'collection_pauses.rb', 'test_unicamp.rb', 'tests/fixtures/unicamp-*', '.github/workflows/unicamp_menu.yml']
 
 permissions:
   contents: read

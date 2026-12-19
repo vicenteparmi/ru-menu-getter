@@ -122,18 +122,29 @@ def parse_day(payload, date):
     return result
 
 
-def collect(start, days):
+def collect(start, days, pauses=None):
+    from collection_pauses import is_paused
+
+    pauses = pauses or {}
+    dates = [start + dt.timedelta(days=offset) for offset in range(days)]
+    dates = [date for date in dates
+             if any(not is_paused(date, pauses.get(unit, ())) for unit in RESTAURANTS)]
+    if not dates:
+        return {}
     endpoint = discover_endpoint()
     published = {}
-    for offset in range(days):
-        date = start + dt.timedelta(days=offset)
+    for date in dates:
         body = urllib.parse.urlencode({'data_selecionada': date.strftime('%d/%m/%Y')}).encode()
         menus = parse_day(json.loads(request(endpoint, data=body)), date)
         if menus:
             published[date] = menus
     if not published:
         raise ValueError('No UFV menus published in the requested range; nothing written')
-    return build_menus(published)
+    return {
+        unit: eligible for unit, values in build_menus(published).items()
+        if (eligible := {day: payload for day, payload in values.items()
+                         if not is_paused(dt.date.fromisoformat(day), pauses.get(unit, ()))})
+    }
 
 
 def build_menus(published):
@@ -222,12 +233,15 @@ def main():
     if not 1 <= args.days <= 31:
         parser.error('--days must be between 1 and 31')
     try:
-        menus = collect(args.start, args.days)
+        from collection_pauses import load_collection_pauses
+
+        pauses = {unit: load_collection_pauses(CITY, unit, required=args.upload) for unit in RESTAURANTS}
+        menus = collect(args.start, args.days, pauses)
         if args.output:
             with open(args.output, 'w', encoding='utf-8') as file:
                 json.dump({CITY: menus}, file, ensure_ascii=False, indent=2)
         print(json.dumps({CITY: {key: sorted(dates) for key, dates in menus.items()}}, indent=2))
-        if args.upload:
+        if args.upload and menus:
             Firebase(os.environ.get('BASE_URL'), os.environ.get('FIREBASE_KEY')).upload(menus)
         return 0
     except (ValueError, RuntimeError) as error:

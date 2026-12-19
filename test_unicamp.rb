@@ -153,6 +153,52 @@ class UnicampMenusTest < Minitest::Test
     end
   end
 
+  def test_collection_pauses_are_inclusive_and_validate_config
+    intervals = CollectionPauses.parse('maintenance' => {
+      'startDate' => '2026-12-21', 'endDate' => '2027-02-21'
+    })
+    assert CollectionPauses.active?(intervals, '2026-12-21')
+    assert CollectionPauses.active?(intervals, '2027-02-21')
+    refute CollectionPauses.active?(intervals, '2026-12-20')
+    refute CollectionPauses.active?(intervals, '2027-02-22')
+    assert_empty CollectionPauses.parse(nil)
+    assert_raises(CollectionPauses::Error) { CollectionPauses.parse('bad' => false) }
+    error = assert_raises(CollectionPauses::Error) do
+      CollectionPauses.load('cam', 'ru') do |path|
+        assert_equal 'menus/cam/rus/ru/collectionPauses', path
+        raise 'private-url'
+      end
+    end
+    refute_includes error.message, 'private-url'
+  end
+
+  def test_runner_skips_shared_source_when_all_units_are_paused
+    date = Date.new(2026, 12, 21)
+    pauses = %w[ru ra rs].to_h { |ru| [['cam', ru], [date..date]] }
+    runner = UnicampMenus::Runner.new(http: Object.new, pauses: pauses, today: date)
+    assert_empty runner.collect(campus: 'campinas')
+    assert_empty runner.errors
+  end
+
+  def test_runner_filters_paused_unit_without_losing_other_units
+    date = Date.new(2026, 10, 29)
+    day_html = campinas_html(date: date, lunch_restaurants: %w[RU RA RS])
+    http = Object.new
+    http.define_singleton_method(:get) do |url, params: {}, **_kwargs|
+      if url == UnicampMenus::CAMPINAS_CARDAPIO_URL
+        UnicampMenusTest::CAMPINAS_BREAKFAST
+      elsif params.empty?
+        '<a href="?d=2026-10-29">Today</a>'
+      else
+        day_html
+      end
+    end
+    pauses = { ['cam', 'ru'] => [date..date] }
+    result = UnicampMenus::Runner.new(http: http, pauses: pauses, today: date).collect(campus: 'campinas')
+    refute_includes result.fetch('cam').keys, 'ru'
+    assert_includes result.fetch('cam').keys, 'rs'
+  end
+
   def test_runner_keeps_regional_menus_when_campinas_fails
     runner_class = Class.new(UnicampMenus::Runner) do
       def collect_campinas(_result) = raise UnicampMenus::Error, 'source failed'
