@@ -7,6 +7,8 @@ import sys
 import unittest
 from unittest.mock import patch
 
+import requests
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'RU-AI-GETTER'))
 from collect_weekly_menus import main as collect_ufsc_menu
 from collection_pauses import parse_pauses
@@ -186,6 +188,28 @@ class PdfMenuTests(unittest.TestCase):
         for value in ([], {'one': {'startDate': '2027-02-22', 'endDate': '2027-02-21'}}):
             with self.assertRaises(ValueError):
                 parse_pauses(value)
+
+    def test_exact_pdf_after_removed_or_invalid_link(self):
+        date = dt.date(2026, 10, 26)
+        scraper = RestaurantScraper()
+        missing = requests.Response()
+        missing.status_code = 404
+        match = 'Cardápio de 26 a 30/10/2026'
+        html = '<a href="gone.pdf">a</a><a href="notpdf.pdf">b</a><a href="current.pdf">c</a>'
+        pdf = io.BytesIO(b'%PDF-')
+        with patch.object(scraper, 'fetch_html', return_value=html), \
+             patch.object(scraper, 'download_pdf', side_effect=[
+                 requests.HTTPError(response=missing), ValueError('não é PDF'), pdf
+             ]) as download, patch.object(scraper, 'extract_text_from_pdf', return_value=match):
+            self.assertEqual(scraper.current_pdf('https://ru.example/', date), (pdf, match))
+        self.assertEqual(download.call_count, 3)
+
+    def test_transient_pdf_error_keeps_failure_visible(self):
+        scraper = RestaurantScraper()
+        with patch.object(scraper, 'fetch_html', return_value='<a href="menu.pdf">a</a>'), \
+             patch.object(scraper, 'download_pdf', side_effect=requests.ConnectTimeout):
+            with self.assertRaises(requests.ConnectTimeout):
+                scraper.current_pdf('https://ru.example/', dt.date(2026, 10, 26))
 
     def test_trindade_still_requires_main_pdf(self):
         scraper = FlorianopolisTrindadeScraper()

@@ -69,12 +69,24 @@ class RestaurantScraper:
         links = list(dict.fromkeys(requests.compat.urljoin(url, a['href'])
                                   for a in soup.find_all('a', href=True)
                                   if urlparse(a['href']).path.lower().endswith('.pdf')))
+        broken = 0
         for link in links[:8]:
-            pdf_bytes = self.download_pdf(link)
+            try:
+                pdf_bytes = self.download_pdf(link)
+            except requests.HTTPError as exc:
+                if exc.response is None or exc.response.status_code not in (404, 410):
+                    raise
+                broken += 1
+                continue
+            except ValueError:
+                # Old links can redirect to a non-PDF page. Keep looking for a verified match.
+                broken += 1
+                continue
             text = self.extract_text_from_pdf(pdf_bytes)
             if date in dates_in_text(text):
                 return pdf_bytes, text
-        raise ValueError(f'Nenhum PDF publicado para {date.isoformat()} em {url}')
+        detail = f' ({broken} link(s) indisponível(is) ou sem PDF)' if broken else ''
+        raise ValueError(f'Nenhum PDF publicado para {date.isoformat()} em {url}{detail}')
 
     def extract_text_from_pdf(self, pdf_bytes):
         with pdfplumber.open(pdf_bytes) as pdf:
