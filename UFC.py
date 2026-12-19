@@ -62,16 +62,16 @@ CAMPUSES = {
                         'Restaurante Universitário', 'Refeitórios da UFC - Fortaleza, CE'),
     'crateus': Campus('ufc-crateus', 'Crateús, Ceará',
                       '6-restaurante-universitario-de-crateus',
-                      'Restaurante Universitário', 'Av. Professor Machadinha Lima, s/n, Príncipe Imperial, Crateús, CE'),
+                      'RU Crateús', 'Av. Professor Machadinha Lima, s/n, Príncipe Imperial, Crateús, CE'),
     'quixada': Campus('ufc-quixada', 'Quixadá, Ceará',
                       '5-restaurante-universitario-de-quixada',
-                      'Restaurante Universitário', 'Av. José de Freitas Queiroz, 5003, Cedro, Quixadá, CE'),
+                      'RU Quixadá', 'Av. José de Freitas Queiroz, 5003, Cedro, Quixadá, CE'),
     'russas': Campus('ufc-russas', 'Russas, Ceará',
                      '3-restaurante-universitario-de-russas',
-                     'Restaurante Universitário', 'Rua Felipe Santiago, 411, Cidade Universitária, Russas, CE'),
+                     'RU Russas', 'Rua Felipe Santiago, 411, Cidade Universitária, Russas, CE'),
     'sobral': Campus('ufc-sobral', 'Sobral, Ceará',
                      '9-restaurante-universitario-de-sobral',
-                     'Restaurante Universitário', 'Rua Coronel Estanislau Frota, 563, Centro, Sobral, CE'),
+                     'RU Sobral', 'Rua Coronel Estanislau Frota, 563, Centro, Sobral, CE'),
 }
 
 
