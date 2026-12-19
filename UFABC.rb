@@ -20,6 +20,7 @@ data = {
 }
 
 require_relative 'UFABC/source_http'
+require_relative 'UFABC/menu_dates'
 require_relative 'collection_pauses'
 
 # Function to scrape the menu
@@ -45,13 +46,9 @@ def scrape_menu(name, url, city, firebase, pauses)
   raise 'Nenhuma data de cardápio encontrada na fonte UFABC' if dates.empty?
 
   # Parse the date to the format YYYY-MM-DD
-  dates = dates.map do |date|
-    date_parts = date.split("/")
-    year = Time.now.year
-    month = date_parts[1].rjust(2, '0')
-    day = date_parts[0].rjust(2, '0')
-    "#{year}-#{month}-#{day}"
-  end
+  today = CollectionPauses.today
+  dates = dates.map { |label| UfabcMenuDates.resolve(label, today: today) }
+  raise 'Datas duplicadas na fonte UFABC' unless dates.uniq.size == dates.size
 
   # Get the menu of all the meals. The menu is in the format:
   # Almoço:

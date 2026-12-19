@@ -83,6 +83,28 @@ class PdfMenuTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             joinville_table(table)
 
+    def test_cca_validates_full_cross_year_range_with_both_years(self):
+        table = self.fixture('cca')['table']
+        result = cca_table(table, 'Cardápio de 28/12/2026 a 01/01/2027')
+        self.assertEqual(list(result), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'])
+
+    def test_cca_rejects_closed_marker_mixed_with_dishes(self):
+        fixture = self.fixture('cca')
+        table = copy.deepcopy(fixture['table'])
+        next(row for row in table if row[7] == 'FERIADO')[0] = 'FERIADO'
+        with self.assertRaisesRegex(ValueError, 'Fechamento e itens'):
+            cca_table(table, fixture['text'])
+
+    def test_joinville_rejects_closed_marker_mixed_with_dishes(self):
+        table = copy.deepcopy(self.fixture('joinville')['table'])
+        next(row for row in table if row[0] == 'Café passado')[0] = 'SEM ATENDIMENTO'
+        with self.assertRaisesRegex(ValueError, 'Fechamento e itens'):
+            joinville_table(table)
+        table = copy.deepcopy(self.fixture('joinville')['table'])
+        next(row for row in table if row[0] == 'Salada de pepino')[0] = 'SEM ATENDIMENTO'
+        with self.assertRaisesRegex(ValueError, 'Fechamento e itens'):
+            joinville_table(table)
+
     def test_explicit_year_and_cross_month_range(self):
         dates = dates_in_text('Cardápio de 28.09 a 02.10.2026')
         self.assertEqual(dates[0], dt.date(2026, 9, 28))

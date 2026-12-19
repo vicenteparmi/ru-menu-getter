@@ -4,32 +4,36 @@ Este projeto automatiza o processo de obtenção de cardápios diários de vári
 
 Mais informações sobre o aplicativo podem ser encontradas na [página oficial do CampusDine](https://vicx.dev.br/campusdine/).
 
-## Recursos
+## Coletores em produção
 
-- **Obtenção de Cardápios Diários**: O script busca cardápios diários de várias universidades, incluindo UFABC e UFPR.
-- **Arquivamento de Dados**: Os dados dos cardápios obtidos são arquivados no Firebase Realtime Database e no Google Cloud Firestore.
-- **Análise de Dados**: Fluxos de trabalho automatizados realizam análise de dados sobre os cardápios arquivados.
-- **Integração com GitHub Actions**: Todo o processo é automatizado usando GitHub Actions, garantindo que os dados sejam atualizados duas vezes ao dia.
+Os horários e gatilhos vigentes estão nos arquivos do GitHub Actions. Os
+coletores escrevem os cardápios no Firebase Realtime Database; o CampusDine
+consome esses dados sem precisar de uma nova versão do app.
 
-## Fluxos de Trabalho
+| Origem | Entrada | Workflow |
+| --- | --- | --- |
+| UFPR | [UFPR.rb](UFPR.rb) | [Daily menu update](.github/workflows/daily_menu.yml) |
+| UFABC | [UFABC.rb](UFABC.rb) | [Daily menu update](.github/workflows/daily_menu.yml) |
+| UTFPR | [UTFPR/main.py](UTFPR/main.py) | [Daily menu update](.github/workflows/daily_menu.yml) |
+| UFSC | [collect_weekly_menus.py](RU-AI-GETTER/collect_weekly_menus.py) | [UFSC menu update](.github/workflows/southern_menus.yml) |
+| Unicamp | [UNICAMP.rb](UNICAMP.rb) | [Unicamp menu update](.github/workflows/unicamp_menu.yml) |
+| UFC | [UFC.py](UFC.py) | [UFC Fortaleza menu update](.github/workflows/ufc_menu.yml) |
+| UFV | [UFV.py](UFV.py) | [UFV menu update](.github/workflows/ufv_menu.yml) |
+| Universidade de Coimbra | [UPCOIMBRA.py](UPCOIMBRA.py) | [UPCoimbra menu update](.github/workflows/upcoimbra_menu.yml) |
 
-### Atualização de Cardápio Diário
+As [pausas de coleta](docs/ufsc-collection-pauses.md) são cadastradas por RU no
+Firebase. Não são o mesmo que os avisos do app. O intervalo de pausa não remove
+cardápios já publicados nem inventa refeições: mantenha as datas e os horários
+confirmados pela fonte oficial.
 
-Este fluxo de trabalho é executado duas vezes ao dia (00:00 e 12:00 UTC) para buscar e arquivar os cardápios diários.
+### Ferramentas legadas
 
-- **Configuração**: [`.github/workflows/daily_menu.yml`](.github/workflows/daily_menu.yml)
-- **Scripts**:
-  - [`UFABC.rb`](UFABC.rb): Busca o cardápio diário da UFABC.
-  - [`UFPR.rb`](UFPR.rb): Busca o cardápio diário da UFPR.
-  - [`movedata.rb`](movedata.rb): Arquiva os dados dos cardápios antigos.
-  - [`movedata_today.rb`](movedata_today.rb): Arquiva o cardápio do dia atual no Firebase Realtime Database e Firestore para ser usado pela Amazon Alexa.
-
-### UFRGS (Containerizado)
-
-Os scripts para a UFRGS estão disponíveis em um container Docker separado:
-
-- **Configuração**: [`UFRGS/docker-compose.yml`](UFRGS/docker-compose.yml)
-- **Script**: [`UFRGS/UFRGS.rb`](UFRGS/UFRGS.rb)
+O container da [UFRGS](UFRGS/README.md), os antigos arquivadores
+[movedata.rb](movedata.rb) e [movedata_today.rb](movedata_today.rb), o diretório
+experimental `new/` e o utilitário interativo [RU-AI-GETTER/main.py](RU-AI-GETTER/main.py)
+não são entradas agendadas nos workflows atuais do GitHub. A coleta agendada
+da UFSC usa a entrada semanal da tabela acima. Não dispare uploads desses
+utilitários para conferir uma pausa: eles não fazem parte desse fluxo.
 
 ### Unicamp (Campinas, Limeira e Piracicaba)
 
@@ -144,18 +148,12 @@ Contribuições são bem-vindas! Por favor, abra uma issue ou envie um pull requ
 
 A licença deste projeto está disponível no arquivo [LICENSE](LICENSE).
 
-### Proteções dos coletores legados
+### Verificação de mudanças
 
-UFPR e UFABC executam em jobs independentes no workflow diário. A tentativa por
-proxies públicos da UFABC é limitada a dois candidatos com timeout; uma fonte inacessível
-não deve prender a atualização da outra universidade. Ausência de datas ou
-quantidade divergente de datas/tabelas interrompe a gravação, evitando deslocar
-os cardápios entre dias. Falhas deixam de ser mascaradas por `continue-on-error`.
-
-UFSC e UFRGS continuam sob execução do servidor próprio. As correções publicadas
-para eles precisam ser carregadas nesse servidor; o workflow de regressão no
-GitHub executa somente testes. Veja [UFSC](RU-AI-GETTER/README.md) e
-[UFRGS](UFRGS/README.md) para os comandos e limites dos parsers.
+UFPR e UFABC rodam em jobs independentes. A UFABC tenta a origem oficial com
+retentativas limitadas, sem proxies públicos. Não trate uma falha de rede como
+fechamento. Teste mudanças de parser com as amostras do repositório e evite
+gravar dados no Firebase durante a revisão.
 
 ### UFPR: cadeia TLS corrigida
 

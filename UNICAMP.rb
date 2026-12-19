@@ -204,7 +204,7 @@ module UnicampMenus
         end
         next if item_name.empty? && description.nil?
 
-        cards[section_title.downcase] = parse_card(section)
+        cards[section_title.downcase] = parse_card(section, expected_date: expected_date, meal: section_title.split.first)
       end
 
       meals = {
@@ -221,7 +221,7 @@ module UnicampMenus
 
     private
 
-    def parse_card(section)
+    def parse_card(section, expected_date:, meal:)
       name = TextHelpers.clean(section.at_css('.menu-item-name')&.text)
       description = section.at_css('.menu-item-description')
       raise Error, 'Prato principal ou descrição ausente em Campinas' if name.empty? || description.nil?
@@ -233,8 +233,29 @@ module UnicampMenus
         raise Error, "Indicação de restaurantes ambígua: #{service_sentence}"
       end
 
+      restaurants ||= special_service_restaurants(all_text, expected_date, meal)
       menu_lines = TextHelpers.lines(description).take_while { |line| !line.match?(/\AObservações?:/i) }
       { items: ["Prato principal: #{name}", *menu_lines], restaurants: restaurants }
+    end
+
+    # The temporary schedule is printed in the card itself on recess days.
+    # Require a matching date range, restaurant and service for this exact meal.
+    def special_service_restaurants(text, date, meal)
+      schedule = text[/FUNCIONAMENTO DOS RESTAURANTES:\s*(.*)/i, 1]
+      return unless schedule
+
+      match = schedule.match(/\A(\d{2}\/\d{2})\s+a\s+(\d{2}\/\d{2}):\s*Somente\s+(RU|RA|RS)\.(.*)\z/i)
+      return unless match && match[4].match?(/\b#{Regexp.escape(meal)}:\s*\d{1,2}h\d*/i)
+
+      first_day, first_month = match[1].split('/').map(&:to_i)
+      last_day, last_month = match[2].split('/').map(&:to_i)
+      (date.year - 1..date.year).each do |year|
+        first = Date.new(year, first_month, first_day)
+        last_year = ([last_month, last_day] <=> [first_month, first_day]).negative? ? year + 1 : year
+        last = Date.new(last_year, last_month, last_day)
+        return [match[3].upcase] if (first..last).cover?(date)
+      end
+      nil
     end
 
     def build_meal(cards, name)
@@ -409,8 +430,10 @@ module UnicampMenus
       RESTAURANTS.each do |city_key, city|
         city['rus'].each do |restaurant_key, (name, _address)|
           path = "menus/#{city_key}/rus/#{restaurant_key}"
+          next if get("#{path}/name") == name
+
           patch(path, { 'name' => name })
-          raise Error, "Falha ao verificar nome em #{path}" unless get(path)['name'] == name
+          raise Error, "Falha ao verificar nome em #{path}" unless get("#{path}/name") == name
 
           puts "[FIREBASE] #{city_key}/#{restaurant_key}: #{name} verificado"
         end

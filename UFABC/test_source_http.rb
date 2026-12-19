@@ -56,3 +56,18 @@ class UfabcSourceTest < Minitest::Test
     end
   end
 end
+
+require_relative 'menu_dates'
+
+class UfabcMenuDatesTest < Minitest::Test
+  def test_resolves_previous_and_next_year_in_same_source_week
+    assert_equal '2026-12-31', UfabcMenuDates.resolve('31/12', today: Date.new(2027, 1, 2))
+    assert_equal '2027-01-01', UfabcMenuDates.resolve('01/01', today: Date.new(2026, 12, 30))
+  end
+
+  def test_refuses_invalid_and_stale_dates
+    today = Date.new(2026, 12, 19)
+    assert_raises(ArgumentError) { UfabcMenuDates.resolve('31/11', today: today) }
+    assert_raises(ArgumentError) { UfabcMenuDates.resolve('01/11', today: today) }
+  end
+end
