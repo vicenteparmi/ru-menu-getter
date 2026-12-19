@@ -1,14 +1,33 @@
-# RU Menu Getter and Data Analysis
+<p align="center">
+  <img src="docs/images/campusdine-icon.png" width="88" height="88" alt="Ícone do CampusDine">
+</p>
 
-Este projeto automatiza o processo de obtenção de cardápios diários de vários restaurantes universitários (RUs) e realiza análise de dados sobre os dados coletados. Os dados são então enviados para o Firebase para serem utilizados no aplicativo CampusDine.
+<h1 align="center">CampusDine · RU Menu Getter</h1>
 
-Mais informações sobre o aplicativo podem ser encontradas na [página oficial do CampusDine](https://vicx.dev.br/campusdine/).
+<p align="center">
+  Coleta automática de cardápios de restaurantes universitários para o CampusDine.
+</p>
+
+<p align="center">
+  <a href="https://vicx.dev.br/campusdine/">Site oficial</a> ·
+  <a href="https://apps.apple.com/br/app/campusdine/id6744540822">App Store</a> ·
+  <a href="https://play.google.com/store/apps/details?id=com.parmigiani.vicente.campusdine">Google Play</a>
+</p>
+
+## Como funciona
+
+1. O GitHub Actions executa os coletores nos horários definidos por instituição.
+2. Os coletores consultam as fontes oficiais e publicam os cardápios no Firebase Realtime Database.
+3. O CampusDine lê os cardápios publicados e os exibe no app sem exigir uma nova versão.
+
+<p align="center">
+  <img src="docs/images/campusdine-preview.png" width="250" alt="Tela do CampusDine mostrando o cardápio de almoço do RU Centro e Ecoville">
+  <br>Cardápio do RU Centro e Ecoville no CampusDine
+</p>
 
 ## Coletores em produção
 
-Os horários e gatilhos vigentes estão nos arquivos do GitHub Actions. Os
-coletores escrevem os cardápios no Firebase Realtime Database; o CampusDine
-consome esses dados sem precisar de uma nova versão do app.
+Cada workflow define os horários e gatilhos do coletor correspondente.
 
 | Origem | Entrada | Workflow |
 | --- | --- | --- |
@@ -62,25 +81,6 @@ e data. Indicações divergentes, desconhecidas ou ausentes nos dois cartões
 continuam sendo rejeitadas. Os testes incluem o HTML real de 28/10/2026 que
 provocava a interrupção. Nenhuma alteração no CampusDine é necessária.
 
-### Análise de Dados
-
-Este fluxo de trabalho pode ser acionado manualmente para realizar análise de dados nos cardápios arquivados.
-
-- **Configuração**: [`.github/workflows/data_analysis.yml`](.github/workflows/data_analysis.yml)
-- **Script**: [`data_analysis.py`](data_analysis.py)
-
-## Uso
-
-### Fluxos de Trabalho do GitHub Actions
-
-- **Atualização de Cardápio Diário**: Este fluxo de trabalho é executado duas vezes por dia (00:00 e 12:00 UTC) para buscar e arquivar os cardápios diários.
-  - Configuração: [`.github/workflows/daily_menu.yml`](.github/workflows/daily_menu.yml)
-
-- **Análise de Dados**: Este fluxo de trabalho pode ser acionado manualmente para realizar análise de dados.
-  - Configuração: [`.github/workflows/data_analysis.yml`](.github/workflows/data_analysis.yml)
-
-## Requisitos
-
 ### UFV — Viçosa, sem IA
 
 [`UFV.py`](UFV.py) consulta o JSON usado pelo calendário público da UFV,
@@ -125,39 +125,38 @@ existentes e outras universidades/datas são preservados. Cada cardápio gravado
 é relido para verificação. Novas unidades entram como `beta` e `isNew`.
 Não é necessária alteração nem nova versão do CampusDine para listar a UFV.
 
-- Ruby 3.4.1
-- Gems: nokogiri, firebase, google-cloud-firestore
-- Python (para análise de dados)
-- Docker (para o container UFRGS)
+## Análise de dados
 
-## Variáveis de Ambiente
+O [workflow de análise](.github/workflows/data_analysis.yml) pode ser executado
+manualmente no GitHub Actions. Ele usa [data_analysis.py](data_analysis.py) para
+analisar os cardápios arquivados.
 
-As seguintes variáveis de ambiente são necessárias para os scripts e fluxos de trabalho:
+## Desenvolvimento local
 
-- `FIREBASE_KEY`: Chave secreta do Firebase.
-- `BASE_URL`: URL base do Firebase.
-- `GCLOUD_PROJECT_ID`: ID do projeto Google Cloud.
-- `GCLOUD_ADMIN`: Credenciais de administrador do Google Cloud.
-- `SERVICE_ACCOUNT_CREDENTIALS`: Credenciais de conta de serviço para o Google Cloud.
+O [workflow de testes](.github/workflows/collector_tests.yml) usa Python 3.11
+e Ruby 3.4.1 e lista as dependências de cada suíte. As dependências Ruby do
+projeto estão no [Gemfile](Gemfile), e o [container da UFRGS](UFRGS/README.md)
+usa Docker.
+
+Os jobs de coleta que publicam no Firebase mapeiam os secrets `BASE_URI` e
+`SECRET` para as variáveis `BASE_URL` e `FIREBASE_KEY`. O workflow de
+análise usa `SERVICE_ACCOUNT_CREDENTIALS`. Consulte o workflow correspondente
+para conferir a configuração de cada job.
 
 ## Contribuindo
 
-Contribuições são bem-vindas! Por favor, abra uma issue ou envie um pull request para quaisquer alterações.
+Abra uma issue para relatar um problema ou envie um pull request com a correção.
+Para mudanças de parser, teste com as amostras do repositório e use os modos
+locais de validação que não gravam no Firebase.
+
+UFPR e UFABC rodam em jobs independentes. A UFABC tenta a origem oficial com
+retentativas limitadas, sem proxies públicos. Falhas de rede não indicam
+fechamento do restaurante.
+
+O coletor da UFPR valida a cadeia TLS, associa cada data à sua tabela e confere
+cada gravação por releitura. Veja a [documentação da UFPR](UFPR/README.md) para
+a origem do certificado intermediário e os comandos de validação.
 
 ## Licença
 
-A licença deste projeto está disponível no arquivo [LICENSE](LICENSE).
-
-### Verificação de mudanças
-
-UFPR e UFABC rodam em jobs independentes. A UFABC tenta a origem oficial com
-retentativas limitadas, sem proxies públicos. Não trate uma falha de rede como
-fechamento. Teste mudanças de parser com as amostras do repositório e evite
-gravar dados no Firebase durante a revisão.
-
-### UFPR: cadeia TLS corrigida
-
-A UFPR usa agora um cliente com a cadeia de certificados completa e validada,
-sem proxies públicos. Cada data fica associada à sua própria tabela e todo
-upload é verificado por releitura. Veja [UFPR/README.md](UFPR/README.md) para
-a origem do certificado intermediário e os comandos de validação/execução.
+Este repositório usa a [licença MIT](LICENSE).
