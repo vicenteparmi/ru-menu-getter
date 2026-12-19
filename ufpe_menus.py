@@ -6,10 +6,11 @@ from urllib.request import Request, urlopen
 
 UNIVERSITY = "UFPE"
 UNITS = {
-    "ufpe_recife": ("recife", "Recife", "Av. Reitor Joaquim Amazonas, s/n, Cidade Universitária, Recife - PE", "UFPE — Recife"),
-    "ufpe_caa": ("caruaru", "Caruaru", "BR-104, km 59, s/n, Nova Caruaru, Caruaru - PE", "UFPE — Centro Acadêmico do Agreste"),
+    "ufpe_recife": ("recife", "Recife, Pernambuco", "Av. Reitor Joaquim Amazonas, s/n, Cidade Universitária, Recife - PE", "UFPE — Recife"),
+    "ufpe_caa": ("caruaru", "Caruaru, Pernambuco", "BR-104, km 59, s/n, Nova Caruaru, Caruaru - PE", "UFPE — Centro Acadêmico do Agreste"),
 }
 _SLUGS = {"ufpe_recife": "recife", "ufpe_caa": "caa"}
+MENU_URLS = {unit: f"https://ru.ufpe.br/{slug}/cardapio/" for unit, slug in _SLUGS.items()}
 _DAYS = ("segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo")
 _MEALS = {"Desjejum": "breakfast", "Café da manhã": "breakfast", "Almoço": "lunch", "Jantar": "dinner"}
 _RANGE = re.compile(r"(?<!\d)(\d{2}/\d{2}/\d{4})\s+a\s+(\d{2}/\d{2}/\d{4})(?!\d)")

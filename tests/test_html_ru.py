@@ -43,6 +43,19 @@ class HtmlCollectorTest(unittest.TestCase):
             html_ru.read_catalog(db, SOURCE)
         db.call.assert_called_once_with('menus/uni-cidade')
 
+    def test_catalog_can_seed_without_menus_and_preserves_existing_metadata(self):
+        src = SimpleNamespace(UNIVERSITY='UNI', UNITS=SOURCE.UNITS,
+                              MENU_URLS={'ref_1': 'https://example.com/menu'})
+        old = {'uni-cidade': {'rus': {'ref_1': {'address': '', 'status': 'maintenance',
+                                            'displayMessage': True}}}}
+        changes = html_ru.catalog_updates(src, src.UNITS, old)
+        base = 'menus/uni-cidade/rus/ref_1'
+        self.assertEqual(changes[f'{base}/address'], 'Campus A')
+        self.assertEqual(changes[f'{base}/url'], 'https://example.com/menu')
+        self.assertNotIn(f'{base}/status', changes)
+        self.assertNotIn(f'{base}/displayMessage', changes)
+        self.assertFalse(any(key.startswith('archive/') for key in changes))
+
     def test_writes_only_missing_catalog_and_current_paths_and_verifies(self):
         db = Mock()
         written = {}

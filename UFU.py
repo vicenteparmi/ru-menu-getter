@@ -16,6 +16,7 @@ UNITS = {
     'monte-carmelo': ('ufu-monte-carmelo', 'Monte Carmelo, Minas Gerais',
                       'Rodovia LMG-746, km 1, bloco 1B', 'RU Monte Carmelo'),
 }
+MENU_URLS = dict.fromkeys(UNITS, SOURCE)
 _UNIT_LABELS = {f'Restaurante Universitário - {meta[3][3:]}': unit
                 for unit, meta in UNITS.items()}
 _MEALS = {'café da manhã': 'breakfast', 'desjejum': 'breakfast',

@@ -12,8 +12,9 @@ UNITS = {
     'goiabeiras': ('ufes-vitoria', 'Vitória, Espírito Santo',
                    'Av. Fernando Ferrari, 514, Campus Goiabeiras', 'RU Goiabeiras'),
     'maruipe': ('ufes-vitoria', 'Vitória, Espírito Santo',
-                'Campus de Maruípe, Vitória, ES', 'RU Maruípe'),
+                'Av. Marechal Campos, 1468, Campus de Maruípe, Vitória, ES', 'RU Maruípe'),
 }
+MENU_URLS = dict.fromkeys(UNITS, SOURCE)
 _UNIT_LABELS = {
     'goiabeiras': ('goiabeiras',),
     'maruipe': ('maruipe',),

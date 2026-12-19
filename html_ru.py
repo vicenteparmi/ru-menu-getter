@@ -106,10 +106,9 @@ def collect(source, start, end, catalogs=None):
     return format_menus(source, source.collect(first, last), first, last, pauses)
 
 
-def upload(db, source, menus, catalogs, timestamp):
+def catalog_updates(source, units, catalogs):
     changes = {}
-    expected = {}
-    for unit, days in menus.items():
+    for unit in units:
         city, label, address, name = source.UNITS[unit]
         current = catalogs[city]
         for field, value in {'name': label, 'university': source.UNIVERSITY}.items():
@@ -117,11 +116,21 @@ def upload(db, source, menus, catalogs, timestamp):
                 changes[f'menus/{city}/{field}'] = value
         old = current.get('rus', {}).get(unit, {})
         for field, value in {
-                'name': name, 'address': address, 'status': 'online', 'isNew': True,
+                'name': name, 'address': address, 'status': 'beta', 'isNew': True,
                 'displayMessage': False, 'updateModeIsAuto': True, 'updateFrequency': 'daily',
+            'url': getattr(source, 'MENU_URLS', {}).get(unit, ''),
         }.items():
-            if field not in old and value != '':
+            missing = field not in old or (field in {'name', 'address', 'url'} and not old[field])
+            if value != '' and missing:
                 changes[f'menus/{city}/rus/{unit}/{field}'] = value
+    return changes
+
+
+def upload(db, source, menus, catalogs, timestamp):
+    changes = catalog_updates(source, menus, catalogs)
+    expected = {}
+    for unit, days in menus.items():
+        city = source.UNITS[unit][0]
         for day, payload in days.items():
             path = f'archive/menus/{city}/rus/{unit}/menus/{day}'
             expected[path] = {**payload, 'timestamp': timestamp}
