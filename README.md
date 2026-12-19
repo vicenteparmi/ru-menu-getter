@@ -1,35 +1,35 @@
 <p align="center">
-  <img src="docs/images/campusdine-icon.png" width="88" height="88" alt="Ícone do CampusDine">
+  <img src="docs/images/campusdine-icon.png" width="88" height="88" alt="CampusDine app icon">
 </p>
 
 <h1 align="center">CampusDine · RU Menu Getter</h1>
 
 <p align="center">
-  Coleta automática de cardápios de restaurantes universitários para o CampusDine.
+  Automated university dining hall menu collection for CampusDine.
 </p>
 
 <p align="center">
-  <a href="https://vicx.dev.br/campusdine/">Site oficial</a> ·
+  <a href="https://vicx.dev.br/campusdine/">Official website</a> ·
   <a href="https://apps.apple.com/br/app/campusdine/id6744540822">App Store</a> ·
   <a href="https://play.google.com/store/apps/details?id=com.parmigiani.vicente.campusdine">Google Play</a>
 </p>
 
-## Como funciona
+## How it works
 
-1. O GitHub Actions executa os coletores nos horários definidos por instituição.
-2. Os coletores consultam as fontes oficiais e publicam os cardápios no Firebase Realtime Database.
-3. O CampusDine lê os cardápios publicados e os exibe no app sem exigir uma nova versão.
+1. GitHub Actions runs the collectors on each university’s schedule.
+2. Collectors fetch menus from official sources and publish them to Firebase Realtime Database.
+3. CampusDine displays the published menus without requiring an app update.
 
 <p align="center">
-  <img src="docs/images/campusdine-preview.png" width="250" alt="Tela do CampusDine mostrando o cardápio de almoço do RU Centro e Ecoville">
-  <br>Cardápio do RU Centro e Ecoville no CampusDine
+  <img src="docs/images/campusdine-preview.png" width="250" alt="CampusDine showing the lunch menu for the Centro and Ecoville dining halls">
+  <br>Lunch menu for Centro and Ecoville in CampusDine
 </p>
 
-## Coletores em produção
+## Production collectors
 
-Cada workflow define os horários e gatilhos do coletor correspondente.
+Each workflow defines the schedule and triggers for its collector.
 
-| Origem | Entrada | Workflow |
+| University | Entry point | Workflow |
 | --- | --- | --- |
 | UFPR | [UFPR.rb](UFPR.rb) | [Daily menu update](.github/workflows/daily_menu.yml) |
 | UFABC | [UFABC.rb](UFABC.rb) | [Daily menu update](.github/workflows/daily_menu.yml) |
@@ -38,125 +38,128 @@ Cada workflow define os horários e gatilhos do coletor correspondente.
 | Unicamp | [UNICAMP.rb](UNICAMP.rb) | [Unicamp menu update](.github/workflows/unicamp_menu.yml) |
 | UFC | [UFC.py](UFC.py) | [UFC Fortaleza menu update](.github/workflows/ufc_menu.yml) |
 | UFV | [UFV.py](UFV.py) | [UFV menu update](.github/workflows/ufv_menu.yml) |
-| Universidade de Coimbra | [UPCOIMBRA.py](UPCOIMBRA.py) | [UPCoimbra menu update](.github/workflows/upcoimbra_menu.yml) |
+| University of Coimbra | [UPCOIMBRA.py](UPCOIMBRA.py) | [UPCoimbra menu update](.github/workflows/upcoimbra_menu.yml) |
 
-As [pausas de coleta](docs/ufsc-collection-pauses.md) são cadastradas por RU no
-Firebase. Não são o mesmo que os avisos do app. O intervalo de pausa não remove
-cardápios já publicados nem inventa refeições: mantenha as datas e os horários
-confirmados pela fonte oficial.
+[Collection pauses](docs/ufsc-collection-pauses.md) are configured in Firebase
+for each dining hall. In-app notices are configured independently. During a
+pause, collectors leave published menus intact and skip the affected meals.
+Use the dates and times confirmed by the official source.
 
-### Ferramentas legadas
+### Legacy tools
 
-O container da [UFRGS](UFRGS/README.md), os antigos arquivadores
-[movedata.rb](movedata.rb) e [movedata_today.rb](movedata_today.rb), o diretório
-experimental `new/` e o utilitário interativo [RU-AI-GETTER/main.py](RU-AI-GETTER/main.py)
-não são entradas agendadas nos workflows atuais do GitHub. A coleta agendada
-da UFSC usa a entrada semanal da tabela acima. Não dispare uploads desses
-utilitários para conferir uma pausa: eles não fazem parte desse fluxo.
+The current workflows leave the [UFRGS container](UFRGS/README.md), the old
+archiving scripts [movedata.rb](movedata.rb) and [movedata_today.rb](movedata_today.rb),
+the experimental `new/` directory, and the interactive
+[RU-AI-GETTER/main.py](RU-AI-GETTER/main.py) unscheduled. Use the weekly UFSC
+collector listed above when checking collection pauses.
 
-### Unicamp (Campinas, Limeira e Piracicaba)
+### Unicamp (Campinas, Limeira, and Piracicaba)
 
-[`UNICAMP.rb`](UNICAMP.rb) lê as páginas oficiais sem IA. O workflow independente
-[`unicamp_menu.yml`](.github/workflows/unicamp_menu.yml) executa domingo às 12h,
-segunda às 9h e 11h, terça e quinta às 9h (America/Sao_Paulo), ou manualmente
-com `gh workflow run unicamp_menu.yml`. Reaproveita `BASE_URI` e `SECRET`;
-o workflow legado pode permanecer desativado.
+[`UNICAMP.rb`](UNICAMP.rb) reads the official menu pages directly. Its
+[workflow](.github/workflows/unicamp_menu.yml) runs on Sundays at noon,
+Mondays at 9 and 11 a.m., and Tuesdays and Thursdays at 9 a.m.
+(`America/Sao_Paulo`). You can also run it with
+`gh workflow run unicamp_menu.yml`. It reuses `BASE_URI` and `SECRET`.
 
 ```sh
 ruby test_unicamp.rb
 ruby UNICAMP.rb --dry-run --campus campinas --output campinas.json
 ruby UNICAMP.rb --dry-run --campus regional --output regional.json
-# Com BASE_URL e FIREBASE_KEY configuradas: grava e relê cada cardápio.
+# With BASE_URL and FIREBASE_KEY set, write and read back each menu.
 ruby UNICAMP.rb --campus campinas
 ```
 
-Campinas e os campi regionais rodam em jobs independentes. Falhas de uma data
-são registradas sem impedir outras datas válidas; após gravar os dados válidos,
-a execução retorna erro se houve qualquer falha parcial, mantendo o alerta
-visível no Actions. Não se substituem cardápios de datas com falha de coleta.
+Campinas and the regional campuses run in independent jobs. The collector
+publishes valid dates, preserves existing menus for failed dates, and returns
+an error if any date failed so the failure is visible in GitHub Actions.
 
-Em Campinas, se uma indicação de restaurantes faltar em um dos cartões
-padrão/vegano, usa-se a indicação explícita do cartão par para a mesma refeição
-e data. Indicações divergentes, desconhecidas ou ausentes nos dois cartões
-continuam sendo rejeitadas. Os testes incluem o HTML real de 28/10/2026 que
-provocava a interrupção. Nenhuma alteração no CampusDine é necessária.
+In Campinas, when a standard or vegan menu card omits the dining halls, the
+collector uses the explicit listing on its paired card for the same date and
+meal. It rejects conflicting or unknown listings and pairs where both listings
+are missing. The tests include the October 28, 2026 HTML that caused the
+original failure.
 
-### UFV — Viçosa, sem IA
+### UFV (Viçosa)
 
-[`UFV.py`](UFV.py) consulta o JSON usado pelo calendário público da UFV,
-sem Gemini, navegador ou dependências externas (Python 3.11+).
+[`UFV.py`](UFV.py) reads the JSON behind UFV’s public calendar using the
+Python 3.11+ standard library.
 
 ```sh
-# Somente coleta/validação; gravação é sempre explícita.
+# Fetch and validate locally. Use --upload to publish.
 python UFV.py --start 2026-10-29 --days 14 --output ufv-menus.json
-BASE_URL=https://seu-firebase.firebaseio.com FIREBASE_KEY=... python UFV.py --upload
+BASE_URL=https://your-database.firebaseio.com FIREBASE_KEY=... python UFV.py --upload
 python -m unittest discover -s tests -p 'test_ufv.py' -v
 ```
 
-O workflow independente [`ufv_menu.yml`](.github/workflows/ufv_menu.yml) executa
-a UFV duas vezes por dia (00:00 e 12:00 UTC), ou manualmente com
-`gh workflow run ufv_menu.yml`, reaproveitando `BASE_URI` e `SECRET`.
-Em pull requests e pushes de desenvolvimento, somente os testes locais são executados.
-Alterações integradas à main também publicam e verificam os dados UFV, incluindo
-os avisos de unidades sem cardápio.
-A coleta começa no dia atual em America/Sao_Paulo e busca 14 dias.
-O portal responde por **HTTP**; HTTPS retorna 403. Envia-se apenas a data
-ao portal, sem credenciais. O Firebase é acessado exclusivamente por HTTPS.
+The [UFV workflow](.github/workflows/ufv_menu.yml) runs at 00:00 and 12:00 UTC
+and can be triggered manually with `gh workflow run ufv_menu.yml`. It reuses
+`BASE_URI` and `SECRET`. Pull requests and development pushes run local tests.
+Updates to `main` also publish and verify UFV data, including notices for
+dining halls without menus.
 
-O catálogo fica em `menus/ufv-vicosa/rus/{ru-i,ru-ii,ru-iii}`; unidades com refeições publicadas no intervalo são cadastradas. O RU I também
-é cadastrado, sem cardápios, com status de manutenção e aviso “Fechado para reforma”,
-conforme https://dal.ufv.br/horarios-ru/. O aviso informa a transferência das refeições
-para o RU III/Multiuso. Configurações e avisos já mantidos pelos administradores são
-preservados. Se o RU I voltar a ter cardápio na fonte, o aviso não será inicializado
-para um cadastro novo; um aviso existente deve ser revisado pelo administrador.
-Uma refeição com rótulo compartilhado é distribuída somente às unidades
-explicitamente indicadas, em cada data. Refeitórios ou refeições desconhecidos
-interrompem a coleta antes de qualquer escrita.
+The collector fetches 14 days starting from the current date in
+`America/Sao_Paulo`. The UFV portal accepts the date over HTTP and returns 403
+over HTTPS. The request to the portal contains only the date. Firebase traffic
+uses HTTPS exclusively.
 
-Cada dia usa `[café, almoço, jantar]`, `weekday` em português e `timestamp`
-em segundos, no caminho `archive/menus/ufv-vicosa/rus/{ru}/menus/{data}` que
-o CampusDine (`vicenteparmi/ru`) já lê. Períodos sem serviço usam
-`Sem refeições disponíveis`. Datas sem publicação são ignoradas; em datas
-publicadas, a ausência de uma unidade conhecida é representada sem refeições.
-Itens mantêm categorias, observações e indicações de alergênicos da fonte.
+The catalog lives at `menus/ufv-vicosa/rus/{ru-i,ru-ii,ru-iii}`. The collector
+registers dining halls with meals in the collection period. It also registers
+RU I with an empty menu, a maintenance status, and the notice “Fechado para
+reforma” (closed for renovation), which directs diners to RU III/Multiuso.
+Existing administrator settings and notices are preserved. If RU I resumes
+publishing menus, a new catalog entry omits the renovation notice. An
+administrator should review any existing notice. [UFV dining hall hours](https://dal.ufv.br/horarios-ru/)
 
-Uma atualização atômica e restrita a UFV grava catálogo e cardápios. Metadados
-existentes e outras universidades/datas são preservados. Cada cardápio gravado
-é relido para verificação. Novas unidades entram como `beta` e `isNew`.
-Não é necessária alteração nem nova versão do CampusDine para listar a UFV.
+For each date, the collector assigns shared meals only to the dining halls
+explicitly listed by the source. Unknown dining halls or meal types stop the
+run before any writes.
 
-## Análise de dados
+CampusDine reads daily menus from
+`archive/menus/ufv-vicosa/rus/{ru}/menus/{data}`. Each day contains entries for
+breakfast, lunch, and dinner (`[café, almoço, jantar]`), a Portuguese `weekday`
+and a `timestamp` in seconds. The collector skips unpublished dates. For
+published dates, it uses `Sem refeições disponíveis` (no meals available) for
+periods without service, including when a known dining hall is absent from
+that day’s source. Menu items retain the source’s categories, notes, and
+allergen information.
 
-O [workflow de análise](.github/workflows/data_analysis.yml) pode ser executado
-manualmente no GitHub Actions. Ele usa [data_analysis.py](data_analysis.py) para
-analisar os cardápios arquivados.
+A single atomic update writes the UFV catalog and menus while preserving
+existing metadata and records for other universities and dates. The collector
+reads back every written menu to verify it. New dining halls are marked
+`beta` and `isNew`.
 
-## Desenvolvimento local
+## Data analysis
 
-O [workflow de testes](.github/workflows/collector_tests.yml) usa Python 3.11
-e Ruby 3.4.1 e lista as dependências de cada suíte. As dependências Ruby do
-projeto estão no [Gemfile](Gemfile), e o [container da UFRGS](UFRGS/README.md)
-usa Docker.
+Run the [analysis workflow](.github/workflows/data_analysis.yml) manually from
+GitHub Actions. It uses [data_analysis.py](data_analysis.py) to analyze
+archived menus.
 
-Os jobs de coleta que publicam no Firebase mapeiam os secrets `BASE_URI` e
-`SECRET` para as variáveis `BASE_URL` e `FIREBASE_KEY`. O workflow de
-análise usa `SERVICE_ACCOUNT_CREDENTIALS`. Consulte o workflow correspondente
-para conferir a configuração de cada job.
+## Local development
 
-## Contribuindo
+The [test workflow](.github/workflows/collector_tests.yml) uses Python 3.11 and
+Ruby 3.4.1 and lists the dependencies for each suite. The [Gemfile](Gemfile)
+lists the Ruby dependencies. The [UFRGS container](UFRGS/README.md) uses Docker.
 
-Abra uma issue para relatar um problema ou envie um pull request com a correção.
-Para mudanças de parser, teste com as amostras do repositório e use os modos
-locais de validação que não gravam no Firebase.
+Collector jobs map the GitHub Actions secrets `BASE_URI` and `SECRET` to the
+`BASE_URL` and `FIREBASE_KEY` environment variables. The analysis workflow
+uses `SERVICE_ACCOUNT_CREDENTIALS`. See each workflow for its job configuration.
 
-UFPR e UFABC rodam em jobs independentes. A UFABC tenta a origem oficial com
-retentativas limitadas, sem proxies públicos. Falhas de rede não indicam
-fechamento do restaurante.
+## Contributing
 
-O coletor da UFPR valida a cadeia TLS, associa cada data à sua tabela e confere
-cada gravação por releitura. Veja a [documentação da UFPR](UFPR/README.md) para
-a origem do certificado intermediário e os comandos de validação.
+Open an issue to report a problem or submit a pull request with a fix. Test
+parser changes against the repository fixtures and use local validation modes
+that skip Firebase writes.
 
-## Licença
+UFPR and UFABC run in independent jobs. The UFABC collector retries the
+official source a limited number of times and connects directly. Treat a
+network failure as a collection error and reserve closure status for confirmed
+closures.
 
-Este repositório usa a [licença MIT](LICENSE).
+The UFPR collector validates the TLS certificate chain, matches each date to
+its own table, and verifies each write by reading it back.
+See the [UFPR documentation](UFPR/README.md) for the intermediate certificate
+source and validation commands.
+
+## License
+
+This repository is licensed under the [MIT License](LICENSE).
