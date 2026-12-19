@@ -36,8 +36,9 @@ Each workflow defines the schedule and triggers for its collector.
 | UTFPR | [UTFPR/main.py](UTFPR/main.py) | [Daily menu update](.github/workflows/daily_menu.yml) |
 | UFSC | [collect_weekly_menus.py](RU-AI-GETTER/collect_weekly_menus.py) | [UFSC menu update](.github/workflows/southern_menus.yml) |
 | Unicamp | [UNICAMP.rb](UNICAMP.rb) | [Unicamp menu update](.github/workflows/unicamp_menu.yml) |
-| UFC | [UFC.py](UFC.py) | [UFC Fortaleza menu update](.github/workflows/ufc_menu.yml) |
+| UFC | [UFC.py](UFC.py) | [UFC menu update](.github/workflows/ufc_menu.yml) |
 | UFV | [UFV.py](UFV.py) | [UFV menu update](.github/workflows/ufv_menu.yml) |
+| Unipampa, UFPE, UFES, UFU and UFG | [html_ru.py](html_ru.py) · [sources and dry run](docs/public-html-collectors.md) | [Public HTML RU menus](.github/workflows/public_html_menus.yml) |
 | University of Coimbra | [UPCOIMBRA.py](UPCOIMBRA.py) | [UPCoimbra menu update](.github/workflows/upcoimbra_menu.yml) |
 
 [Collection pauses](docs/ufsc-collection-pauses.md) are configured in Firebase

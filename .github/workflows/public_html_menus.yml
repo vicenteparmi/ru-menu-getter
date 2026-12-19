@@ -1,0 +1,41 @@
+name: Public HTML RU menus
+
+on:
+  schedule:
+    - cron: '43 10 * * *'
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Publish current menus to Firebase (unchecked runs read-only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [unipampa, ufpe, ufes, ufu, ufg]
+    concurrency:
+      group: public-html-rus-${{ matrix.source }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install requests beautifulsoup4
+      - name: Preview from official source
+        if: github.event_name == 'workflow_dispatch' && !inputs.upload
+        run: python html_ru.py ${{ matrix.source }}
+      - name: Collect, publish and verify
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.upload)
+        env:
+          BASE_URL: ${{ secrets.BASE_URI }}
+          FIREBASE_KEY: ${{ secrets.SECRET }}
+        run: python html_ru.py ${{ matrix.source }} --upload

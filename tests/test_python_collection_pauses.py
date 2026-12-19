@@ -27,8 +27,11 @@ class PythonCollectionPausesTests(unittest.TestCase):
              patch.object(UFC.requests, 'Session') as http, \
              patch.object(UFC, 'parse_day', return_value={'menu': [['Arroz']]}), \
              patch.object(UFC, 'Firebase') as firebase, patch.object(UFC, 'upload') as upload:
+            expected_url = f"{UFC.CAMPUSES['fortaleza'].source}/{NEXT}"
+            request = http.return_value.__enter__.return_value.get
+            request.return_value.url = expected_url
             UFC.main()
-            http.return_value.__enter__.return_value.get.assert_called_once_with(f'{UFC.SOURCE}/{NEXT}', timeout=20)
+            request.assert_called_once_with(expected_url, timeout=20)
             self.assertEqual(list(upload.call_args.args[1]), [str(NEXT)])
 
     def test_ufv_skips_source_when_all_paused(self):

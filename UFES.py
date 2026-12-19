@@ -1,0 +1,89 @@
+"""Read public UFES menus for Goiabeiras and Maruípe, without publishing."""
+from datetime import date, timedelta
+import re
+import unicodedata
+
+from bs4 import BeautifulSoup
+import requests
+
+SOURCE = 'https://restaurante.ufes.br/cardapio'
+UNIVERSITY = 'UFES'
+UNITS = {
+    'goiabeiras': ('ufes-vitoria', 'Vitória, Espírito Santo',
+                   'Av. Fernando Ferrari, 514, Campus Goiabeiras', 'RU Goiabeiras'),
+    'maruipe': ('ufes-vitoria', 'Vitória, Espírito Santo',
+                'Campus de Maruípe, Vitória, ES', 'RU Maruípe'),
+}
+_UNIT_LABELS = {
+    'goiabeiras': ('goiabeiras',),
+    'maruipe': ('maruipe',),
+    'goiabeiras e maruipe': ('goiabeiras', 'maruipe'),
+}
+_MEALS = {'desjejum': 'breakfast', 'cafe da manha': 'breakfast',
+          'almoco': 'lunch', 'jantar': 'dinner'}
+
+
+def _fold(text):
+    return ''.join(char for char in unicodedata.normalize('NFD', text.casefold())
+                   if not unicodedata.combining(char))
+
+
+def _text(element):
+    return ' '.join(element.get_text().split()) if element else ''
+
+
+def parse_menus(html, *, target_date):
+    """Return unit -> ISO date -> meal -> category -> source dish names."""
+    page = BeautifulSoup(html, 'html.parser').select_one('.view-cardapio')
+    if page is None:
+        raise ValueError('UFES: página de cardápio ausente')
+    output = {}
+    expected = target_date.isoformat()
+    for title in page.select('.views-field-title'):
+        text = _text(title)
+        heading = re.match(r'^([^()]+)\(([^()]+)\)', text)
+        if not heading:
+            continue
+        meal, label = (_fold(v.strip()) for v in heading.groups())
+        if meal not in _MEALS or label not in _UNIT_LABELS:
+            continue
+        timestamp = title.select_one('.date-display-single[content]')
+        if not timestamp or timestamp['content'].split('T', 1)[0] != expected:
+            raise ValueError(f'UFES: data divergente para o cardápio de {expected}')
+        body = title.find_next_sibling(class_='views-field-body')
+        if not body:
+            raise ValueError('UFES: cardápio sem o bloco de pratos esperado')
+        categories, category = {}, None
+        for paragraph in body.select('.field-content p'):
+            line = _text(paragraph)
+            if not line:
+                continue
+            if line.startswith('*'):
+                category = None
+                continue
+            bold = paragraph.find(['strong', 'b'])
+            if bold and _text(bold) == line:
+                category = line.rstrip(':')
+            elif category:
+                categories.setdefault(category, []).append(line)
+        if not categories:
+            continue
+        for unit in _UNIT_LABELS[label]:
+            meals = output.setdefault(unit, {}).setdefault(expected, {})
+            key = _MEALS[meal]
+            if key in meals and meals[key] != categories:
+                raise ValueError(f'UFES: cardápios conflitantes para {unit}/{expected}/{key}')
+            meals[key] = categories
+    return output
+
+
+def collect(start: date, end: date):
+    """Fetch each date once; neither failed requests nor gaps produce writes."""
+    output = {}
+    for offset in range((end - start).days + 1):
+        day = start + timedelta(days=offset)
+        response = requests.get(f'{SOURCE}/{day.isoformat()}', timeout=25)
+        response.raise_for_status()
+        for unit, days in parse_menus(response.text, target_date=day).items():
+            output.setdefault(unit, {}).update(days)
+    return output
