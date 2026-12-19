@@ -11,8 +11,8 @@ URL = "https://prae.ufg.br/p/46332-cardapio-semanal-dos-restaurantes-universitar
 # UFG terms of reference mandate identical meal preparations at both units:
 # https://files.cercomp.ufg.br/weby/up/93/o/TERMO_REFERENCIA_2023.pdf#page=4
 UNITS = {
-    "ufg-samambaia": ("goiania", "Goiânia, Goiás", "Avenida Esperança, 1533, Chácaras Califórnia, Goiânia - GO", "UFG • Samambaia"),
-    "ufg-colemar": ("goiania", "Goiânia, Goiás", "Praça Universitária, 400, Setor Leste Universitário, Goiânia - GO", "UFG • Colemar Natal e Silva"),
+    "ufg-samambaia": ("goiania", "Goiânia, Goiás", "Avenida Esperança, 1533, Chácaras Califórnia, Goiânia - GO", "Samambaia"),
+    "ufg-colemar": ("goiania", "Goiânia, Goiás", "Praça Universitária, 400, Setor Leste Universitário, Goiânia - GO", "Colemar Natal e Silva"),
 }
 MENU_URLS = dict.fromkeys(UNITS, URL)
 _MEALS = {"cafe da manha": "breakfast", "almoco": "lunch", "jantar": "dinner"}
