@@ -11,6 +11,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from UFV import Firebase, NO_MEALS, WEEKDAYS
+from collection_pauses import is_paused, load_collection_pauses
 
 SOURCE = 'https://ufc2012.ufc.br/restaurante/cardapio/1-restaurante-universitario-de-fortaleza'
 CITY = 'menus/ufc-for'
@@ -100,10 +101,15 @@ def main():
     if end < args.start:
         parser.error('--end deve ser igual ou posterior a --start')
 
+    pauses = load_collection_pauses('ufc-for', 'ru-ufc', required=args.upload)
+    days = [args.start + dt.timedelta(days=offset) for offset in range((end - args.start).days + 1)]
+    days = [day for day in days if not is_paused(day, pauses)]
+    if not days:
+        print('[UFC] RU em pausa no intervalo consultado; nada coletado.')
+        return
     menus = {}
     with requests.Session() as session:
-        for offset in range((end - args.start).days + 1):
-            day = args.start + dt.timedelta(days=offset)
+        for day in days:
             response = session.get(f'{SOURCE}/{day}', timeout=20)
             response.raise_for_status()
             payload = parse_day(response.content, day)

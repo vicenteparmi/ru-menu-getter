@@ -20,9 +20,10 @@ data = {
 }
 
 require_relative 'UFABC/source_http'
+require_relative 'collection_pauses'
 
 # Function to scrape the menu
-def scrape_menu(name, url, city)
+def scrape_menu(name, url, city, firebase, pauses)
   # Fetch the HTML content of the page
 
   puts "[GETTING DATA > #{city} > #{name}] Starting..."
@@ -136,15 +137,9 @@ def scrape_menu(name, url, city)
     menu[i] = element
   end
 
-  # Send to firebase database
-  # Initialize Firebase
-  base_uri = ENV['BASE_URL']
-  secret = ENV['FIREBASE_KEY']
-
-  firebase = Firebase::Client.new(base_uri, secret)
-
   # Check if the menu already exists for each date, if not, push new menu
   menu.each do |element|
+    next if CollectionPauses.active?(pauses, element[0])
     # Update the database (directly to archive path)
     response = firebase.set("archive/menus/#{city}/rus/#{name}/menus/#{element[0]}", { :weekday => element[1], :menu => element[2], :timestamp => element[3] })
 
@@ -181,10 +176,16 @@ data.each do |city|
     url = ru_data["url"]
 
     # Call the function to scrape the menu
-    # Add delay to avoid being blocked
-    sleep(10)
     begin
-      scrape_menu(ru_name, url, city_name)
+      firebase = Firebase::Client.new(ENV.fetch('BASE_URL'), ENV.fetch('FIREBASE_KEY'))
+      pauses = CollectionPauses.for_client(firebase, city_name, ru_name)
+      if CollectionPauses.active?(pauses, CollectionPauses.today)
+        puts "[UFABC] #{city_name}/#{ru_name}: coleta pausada"
+        next
+      end
+      # Add delay to avoid being blocked
+      sleep(10)
+      scrape_menu(ru_name, url, city_name, firebase, pauses)
     rescue StandardError => e
       warn "UFABC collection failed: #{e.class}: #{e.message}"
       raise

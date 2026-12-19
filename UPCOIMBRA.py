@@ -169,11 +169,21 @@ def parse_rows(rows, start, end):
     return days
 
 
-def collect(start, end):
+def collect(start, end, pauses=None):
+    from collection_pauses import is_paused
+
+    pauses = pauses or {}
+
+    def active(units, first, last):
+        return any(not is_paused(first + dt.timedelta(days=offset), pauses.get(unit, ()))
+                   for unit in units for offset in range((last - first).days + 1))
+
+    if not active(RESTAURANTS, start, end):
+        return {}
     menus = {}
     seen = set()
     for url, meal, units, period in discover_documents(request(SOURCE), start, end):
-        if url in seen:
+        if url in seen or not active(units or RESTAURANTS, max(start, period[0]), min(end, period[1])):
             continue
         seen.add(url)
         try:
@@ -182,7 +192,7 @@ def collect(start, end):
             raise ValueError(f'{url.rsplit("/", 1)[-1]}: {error}') from error
         for unit in units:
             for date, items in days.items():
-                if start <= date <= end:
+                if start <= date <= end and not is_paused(date, pauses.get(unit, ())):
                     slots = menus.setdefault(unit, {}).setdefault(date.isoformat(), {})
                     previous = slots.setdefault(MEALS[meal], items)
                     if previous != items:
@@ -254,7 +264,10 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.days <= 31:
         parser.error('--days deve estar entre 1 e 31')
-    menus = collect(args.start, args.start + dt.timedelta(days=args.days - 1))
+    from collection_pauses import load_collection_pauses
+
+    pauses = {unit: load_collection_pauses(CITY, unit, required=args.upload) for unit in RESTAURANTS}
+    menus = collect(args.start, args.start + dt.timedelta(days=args.days - 1), pauses)
     if args.output:
         with open(args.output, 'w', encoding='utf-8') as output:
             json.dump(menus, output, ensure_ascii=False, indent=2)

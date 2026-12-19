@@ -11,6 +11,7 @@ require 'time'
 require 'timeout'
 require 'uri'
 require 'nokogiri'
+require_relative 'collection_pauses'
 
 module UnicampMenus
   NO_MEALS = 'Sem refeições disponíveis'
@@ -416,6 +417,10 @@ module UnicampMenus
       end
     end
 
+    def collection_pauses(city, restaurant)
+      CollectionPauses.load(city, restaurant) { |path| get(path) }
+    end
+
     def upload(all_menus)
       timestamp = Time.now.to_i
       all_menus.each do |city, restaurants|
@@ -472,22 +477,32 @@ module UnicampMenus
   class Runner
     attr_reader :errors
 
-    def initialize(http: HttpClient.new)
+    def initialize(http: HttpClient.new, pauses: {}, today: CollectionPauses.today)
       @http = http
       @errors = []
+      @pauses = pauses
+      @today = today
     end
 
     def collect(campus: 'all')
       @errors.clear
       result = Hash.new { |cities, city| cities[city] = Hash.new { |restaurants, ru| restaurants[ru] = {} } }
-      safely('Campinas') { collect_campinas(result) } if %w[all campinas].include?(campus)
-      safely('Limeira/Piracicaba') { collect_regional(result) } if %w[all regional].include?(campus)
+      safely('Campinas') { collect_campinas(result) } if %w[all campinas].include?(campus) && collecting?(%w[cam], @today)
+      safely('Limeira/Piracicaba') { collect_regional(result) } if %w[all regional].include?(campus) && collecting?(%w[lim pir], @today)
       raise Error, "Nenhum cardápio válido coletado. #{@errors.join('; ')}" if result.empty? && !@errors.empty?
 
       result
     end
 
     private
+
+    def paused?(city, restaurant, date)
+      CollectionPauses.active?(@pauses.fetch([city, restaurant], []), date)
+    end
+
+    def collecting?(cities, date)
+      cities.any? { |city| RESTAURANTS.fetch(city).fetch('rus').keys.any? { |ru| !paused?(city, ru, date) } }
+    end
 
     def safely(context)
       yield
@@ -504,9 +519,11 @@ module UnicampMenus
       breakfast = parser.parse_breakfast(@http.get(CAMPINAS_CARDAPIO_URL))
       index = @http.get(CAMPINAS_MENU_URL, encoding: 'ISO-8859-1')
       parser.discover_dates(index).each do |date|
+        next unless collecting?(%w[cam], date)
         safely("Campinas/#{date}") do
           html = @http.get(CAMPINAS_MENU_URL, params: { d: date.iso8601 }, encoding: 'ISO-8859-1')
           parser.parse_day(html, expected_date: date, breakfast: breakfast).each do |restaurant, payload|
+            next if paused?('cam', restaurant, date)
             result['cam'][restaurant][date.iso8601] = payload
           end
         end
@@ -517,10 +534,12 @@ module UnicampMenus
       parser = RegionalParser.new
       index = @http.get(REGIONAL_MENU_URL)
       parser.discover_dates(index).each do |date|
+        next unless collecting?(%w[lim pir], date)
         safely("Limeira/Piracicaba/#{date}") do
           html = @http.post(REGIONAL_MENU_URL, form: { data: date.iso8601 })
           parser.parse_day(html, expected_date: date).each do |restaurant, payload|
             city = restaurant == 'rfop' ? 'pir' : 'lim'
+            next if paused?(city, restaurant, date)
             result[city][restaurant][date.iso8601] = payload
           end
         end
@@ -558,7 +577,18 @@ module UnicampMenus
       end.parse!(argv)
 
       Env.load
-      runner = Runner.new
+      store = nil
+      pauses = {}
+      unless options[:dry_run]
+        store = FirebaseStore.new(base_url: ENV['BASE_URL'], auth: ENV['FIREBASE_KEY'])
+        cities = { 'all' => %w[cam lim pir], 'campinas' => %w[cam], 'regional' => %w[lim pir] }
+        cities.fetch(options[:campus]).each do |city|
+          RESTAURANTS.fetch(city).fetch('rus').each_key do |restaurant|
+            pauses[[city, restaurant]] = store.collection_pauses(city, restaurant)
+          end
+        end
+      end
+      runner = Runner.new(pauses: pauses)
       menus = runner.collect(campus: options[:campus])
       File.write(options[:output], JSON.pretty_generate(menus)) if options[:output]
       summary = menus.transform_values do |restaurants|
@@ -567,13 +597,12 @@ module UnicampMenus
       puts JSON.pretty_generate(summary)
       return runner.errors.empty? ? 0 : 1 if options[:dry_run]
 
-      store = FirebaseStore.new(base_url: ENV['BASE_URL'], auth: ENV['FIREBASE_KEY'])
       store.setup_restaurants if options[:setup]
       store.update_restaurant_names
       store.upload(menus)
       puts '[UNICAMP] Cardápios válidos gravados e verificados.'
       runner.errors.empty? ? 0 : 1
-    rescue OptionParser::ParseError, Error, Date::Error, URI::InvalidURIError, JSON::ParserError,
+    rescue OptionParser::ParseError, Error, CollectionPauses::Error, Date::Error, URI::InvalidURIError, JSON::ParserError,
            *TRANSIENT_NETWORK_ERRORS => e
       warn "[UNICAMP ERROR] #{e.class}: #{e.message}"
       1

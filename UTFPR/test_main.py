@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 
+import datetime as dt
 import json
 import unittest
 from unittest.mock import patch
 
-from main import process_pdf_menu
+from main import main, process_pdf_menu
 from local_pdf_parser import UnsupportedLayout
 
 
@@ -45,6 +46,27 @@ class ProcessPdfMenuTests(unittest.TestCase):
         })
 
         self.assertIsNone(process_pdf_menu("menu.pdf"))
+
+
+class MenuPauseTests(unittest.TestCase):
+    @patch('main.download_pdfs_from_folder')
+    @patch('main.load_collection_pauses')
+    def test_full_pause_skips_drive(self, load_pauses, download):
+        load_pauses.return_value = ((dt.date(2000, 1, 1), dt.date(2099, 1, 1)),)
+        self.assertEqual(main(), 0)
+        load_pauses.assert_called_once_with('utf', 'ru-utfpr', required=True)
+        download.assert_not_called()
+
+    @patch('main.Path.exists', return_value=True)
+    @patch('main.upload_utfpr_menu_to_firebase', return_value=True)
+    @patch('main.process_pdf_menu')
+    @patch('main.load_collection_pauses')
+    def test_pdf_only_sends_unpaused_dates(self, load_pauses, process, upload, exists):
+        closed = dt.date(2026, 12, 21)
+        load_pauses.return_value = ((closed, closed),)
+        process.return_value = {'2026-12-21': {'menu': 'closed'}, '2026-12-22': {'menu': 'open'}}
+        self.assertEqual(main(), 0)
+        upload.assert_called_once_with(menu_data={'2026-12-22': {'menu': 'open'}})
 
 
 if __name__ == "__main__":

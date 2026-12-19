@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main, fix/remaining-menu-collectors]
-    paths: ['UTFPR/**', 'RU-AI-GETTER/**', 'UFRGS/**', 'tests/**', 'menu_http.rb', 'test_menu_http.rb', 'UFPR.rb', 'UFPR/**', 'UFABC.rb', 'UFABC/**', '.github/workflows/collector_tests.yml', '.github/workflows/daily_menu.yml']
+    paths: ['**/*.py', '**/*.rb', 'tests/**', 'UTFPR/**', 'requirements.txt', 'Gemfile*', '.github/workflows/collector_tests.yml', '.github/workflows/daily_menu.yml']
   pull_request:
-    paths: ['UTFPR/**', 'RU-AI-GETTER/**', 'UFRGS/**', 'tests/**', 'menu_http.rb', 'test_menu_http.rb', 'UFPR.rb', 'UFPR/**', 'UFABC.rb', 'UFABC/**', '.github/workflows/collector_tests.yml', '.github/workflows/daily_menu.yml']
+    paths: ['**/*.py', '**/*.rb', 'tests/**', 'UTFPR/**', 'requirements.txt', 'Gemfile*', '.github/workflows/collector_tests.yml', '.github/workflows/daily_menu.yml']
 permissions:
   contents: read
 jobs:

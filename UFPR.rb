@@ -70,6 +70,7 @@ data = {
 require_relative 'UFPR/source_http'
 
 require_relative 'UFPR/menu_parser'
+require_relative 'collection_pauses'
 require 'optparse'
 
 options = { dry_run: false, output: nil }
@@ -91,11 +92,18 @@ data.each do |city, city_data|
   city_data['rus'].each do |restaurant, settings|
     context = "#{city}/#{restaurant}"
     begin
+      pauses = firebase ? CollectionPauses.for_client(firebase, city, restaurant) : []
+      if CollectionPauses.active?(pauses, CollectionPauses.today)
+        puts "[UFPR] #{context}: coleta pausada"
+        next
+      end
       menus = UfprMenuParser.parse(UfprSource.get(settings['url']))
       menus.select! do |date, _payload|
         (Date.today - 7..Date.today + 14).cover?(Date.iso8601(date))
       end
       raise UfprMenuParser::NotPublished, 'Nenhum cardápio recente publicado' if menus.empty?
+      menus.reject! { |date, _payload| CollectionPauses.active?(pauses, date) }
+      next if menus.empty?
       collected[city] ||= {}
       collected[city][restaurant] = menus
       menus.each do |date, payload|
