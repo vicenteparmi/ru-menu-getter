@@ -4,11 +4,12 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import time
 from zoneinfo import ZoneInfo
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 
 from UFV import Firebase, NO_MEALS, WEEKDAYS
 from collection_pauses import is_paused, load_collection_pauses
@@ -54,6 +55,10 @@ def parse_day(html, day):
         if table is not None:
             for row in table.select('tr.item'):
                 category, dishes = row.find_all('td', recursive=False)
+                # HTML source whitespace is not a new dish; only visible <br> is.
+                for node in dishes.find_all(string=True):
+                    if type(node) is NavigableString:
+                        node.replace_with(re.sub(r'\s+', ' ', str(node)))
                 for line_break in dishes.find_all('br'):
                     line_break.replace_with('\n')
                 for line in dishes.get_text().splitlines():

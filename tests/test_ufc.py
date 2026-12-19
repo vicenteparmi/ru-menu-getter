@@ -31,6 +31,16 @@ class UfcParserTest(unittest.TestCase):
             [NO_MEALS],
         ])
 
+    def test_html_indentation_does_not_separate_an_allergen_from_its_dish(self):
+        html = page(
+            "<table class='refeicao almoco'><tr class='item'><td>Principal</td>"
+            "<td><span>Creme</span>\n    <span>(Contém lactose)</span>\n<br>\n"
+            "<span>Frango</span></td></tr></table>"
+        )
+        self.assertEqual(parse_day(html, self.day)['menu'][1], [
+            'Principal: Creme (Contém lactose)', 'Principal: Frango',
+        ])
+
     def test_unpublished_day_returns_no_payload(self):
         self.assertIsNone(parse_day(page('Não há cardápio cadastrado para este dia.'), self.day))
 

@@ -199,6 +199,34 @@ class UnicampMenusTest < Minitest::Test
     assert_includes result.fetch('cam').keys, 'rs'
   end
 
+  def test_recess_service_sentence_targets_only_rs_for_published_meals
+    date = Date.new(2026, 12, 21)
+    html = campinas_html(date: date, lunch_restaurants: ['RS'])
+    sentence = 'FUNCIONAMENTO DOS RESTAURANTES: 21/12 a 10/01: Somente RS. DESJEJUM: 7h-8h30. ALMOÇO: 11h-14h. JANTAR: 17h30-19h.'
+    html = html.gsub(/As refeições serão servidas[^.]*\./i, sentence)
+    parser = UnicampMenus::CampinasParser.new
+    assert_equal ['rs'], parser.parse_day(html, expected_date: date, breakfast: ['Café']).keys
+    assert_raises(UnicampMenus::Error) do
+      parser.parse_day(html.gsub('ALMOÇO: 11h-14h.', ''), expected_date: date, breakfast: [])
+    end
+    assert_raises(UnicampMenus::Error) do
+      parser.parse_day(html.gsub('21/12 a 10/01', '22/12 a 10/01'), expected_date: date, breakfast: [])
+    end
+  end
+
+  def test_existing_restaurant_names_do_not_trigger_firebase_writes
+    store = UnicampMenus::FirebaseStore.new(base_url: 'https://firebase.invalid', auth: 'fake')
+    expected = UnicampMenus::RESTAURANTS.each_with_object({}) do |(city, settings), values|
+      settings['rus'].each do |ru, (name, _address)|
+        values["menus/#{city}/rus/#{ru}/name"] = name
+      end
+    end
+    store.define_singleton_method(:get) { |path| expected.fetch(path) }
+    store.define_singleton_method(:patch) { |*| flunk }
+    store.update_restaurant_names
+    assert_equal 6, expected.size
+  end
+
   def test_runner_keeps_regional_menus_when_campinas_fails
     runner_class = Class.new(UnicampMenus::Runner) do
       def collect_campinas(_result) = raise UnicampMenus::Error, 'source failed'

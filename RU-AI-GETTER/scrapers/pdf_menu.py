@@ -13,13 +13,15 @@ def clean(value):
 def dates_in_text(text):
     dates = {dt.datetime.strptime(value, '%d/%m/%Y').date()
              for value in re.findall(r'\b\d{2}/\d{2}/\d{4}\b', text)}
-    match = re.search(r'Cardápio\s+de\s+(\d{1,2})(?:[./](\d{1,2}))?\s+[aà]\s+(\d{1,2})[./](\d{1,2})[./](\d{4})', text, re.I)
+    match = re.search(
+        r'Cardápio\s+de\s+(\d{1,2})(?:[./](\d{1,2})(?:[./](\d{4}))?)?'
+        r'\s+[aà]\s+(\d{1,2})[./](\d{1,2})[./](\d{4})', text, re.I,
+    )
     if match:
-        day1, month1, day2, month2, year = match.groups()
-        end = dt.date(int(year), int(month2), int(day2))
-        start = dt.date(int(year), int(month1 or month2), int(day1))
-        if start > end and month1:
-            start = start.replace(year=start.year - 1)
+        day1, month1, year1, day2, month2, year2 = match.groups()
+        month1, month2, year2 = int(month1 or month2), int(month2), int(year2)
+        end = dt.date(year2, month2, int(day2))
+        start = dt.date(int(year1) if year1 else year2 - (month1 > month2), month1, int(day1))
         if not 0 <= (end-start).days <= 6:
             raise ValueError('Unexpected PDF week range')
         dates.update(start + dt.timedelta(days=n) for n in range((end-start).days+1))
@@ -28,6 +30,14 @@ def dates_in_text(text):
 
 def payload(date, meals):
     return {'weekday': WEEKDAYS[date.weekday()], 'menu': [m or [NO_MEALS] for m in meals], 'timestamp': 0}
+
+
+def closed_column(items, markers, label):
+    if not any(item.upper() in markers for item in items):
+        return False
+    if any(item.upper() not in markers for item in items):
+        raise ValueError(f'Fechamento e itens de cardápio na mesma coluna: {label}')
+    return True
 
 
 def joinville_table(table):
@@ -60,14 +70,14 @@ def joinville_table(table):
         morning = [clean(row[col]) for row in breakfast_rows if clean(row[col])]
         if col >= 5 and not morning:
             morning = [clean(row[5]) for row in table[breakfast[0]+1:main[0]] if clean(row[5])]
-        if breakfast_closed or 'SEM ATENDIMENTO' in morning:
+        if breakfast_closed or closed_column(morning, {'SEM ATENDIMENTO'}, f'Joinville café {date}'):
             morning = []
         elif len(morning) < 3:
             raise ValueError('Incomplete Joinville breakfast')
         else:
             morning.append('Exclusivo para alunos isentos de pagamento')
         items = [clean(row[col]) for row in main_rows if clean(row[col])]
-        if (weekend_closed and col >= 5) or 'SEM ATENDIMENTO' in items:
+        if (weekend_closed and col >= 5) or closed_column(items, {'SEM ATENDIMENTO'}, f'Joinville almoço/jantar {date}'):
             items = []
         elif len(items) < 5 or not any('Arroz' in item for item in items):
             raise ValueError('Incomplete Joinville lunch/dinner')
@@ -84,9 +94,15 @@ def cca_table(table, text):
         raise ValueError('CCA column layout changed')
     result = {}
     for day, date in enumerate(dates):
-        cells = [' '.join(clean(v) for v in row[day*3:day*3+3] if clean(v)) for row in table[header+1:]]
-        items = [v for v in cells if v and v not in {'Saladas', 'Acompanhamentos', 'Carne', 'Sobremesa'}]
-        if any(v.upper() in ('FERIADO', 'SEM ATENDIMENTO', 'FECHADO') for v in items):
+        groups = [[clean(v) for v in row[day*3:day*3+3] if clean(v)] for row in table[header+1:]]
+        categories = {'Saladas', 'Acompanhamentos', 'Carne', 'Sobremesa'}
+        markers = {'FERIADO', 'SEM ATENDIMENTO', 'FECHADO'}
+        items = [' '.join(group) for group in groups if group and ' '.join(group) not in categories]
+        # A marker can occupy one of the three cells of a row while a dish is in another.
+        closure_items = [item for group in groups for item in
+                         (group if any(cell.upper() in markers for cell in group) else [' '.join(group)])
+                         if item and item not in categories]
+        if closed_column(closure_items, markers, f'CCA {date}'):
             items = []
         elif len(items) < 5 or not any('Arroz' in item for item in items):
             raise ValueError('Incomplete CCA daily column')
