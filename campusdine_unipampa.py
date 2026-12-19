@@ -19,7 +19,7 @@ _CAMPUS = {
     "uruguaiana": ("Uruguaiana", "BR-472, km 585"),
 }
 UNITS = {
-    f"unipampa-{slug}": (slug, f"{city}, Rio Grande do Sul", address, f"Unipampa – {city}")
+    f"unipampa-{slug}": (slug, f"{city}, Rio Grande do Sul", address, city)
     for slug, (city, address) in _CAMPUS.items()
 }
 MENU_URLS = dict.fromkeys(UNITS, SOURCE_URL)
