@@ -4,7 +4,8 @@ import re
 import unicodedata
 
 from bs4 import BeautifulSoup
-import requests
+
+from public_menu_http import fetch_menu_page
 
 SOURCE = 'https://restaurante.ufes.br/cardapio'
 UNIVERSITY = 'UFES'
@@ -79,12 +80,13 @@ def parse_menus(html, *, target_date):
 
 
 def collect(start: date, end: date):
-    """Fetch each date once; neither failed requests nor gaps produce writes."""
+    """Collect available dates, preserving menus when another date is unavailable."""
     output = {}
     for offset in range((end - start).days + 1):
         day = start + timedelta(days=offset)
-        response = requests.get(f'{SOURCE}/{day.isoformat()}', timeout=25)
-        response.raise_for_status()
-        for unit, days in parse_menus(response.text, target_date=day).items():
+        html = fetch_menu_page(f'{SOURCE}/{day.isoformat()}', label=f'UFES {day}')
+        if html is None:
+            continue
+        for unit, days in parse_menus(html, target_date=day).items():
             output.setdefault(unit, {}).update(days)
     return output

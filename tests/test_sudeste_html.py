@@ -3,6 +3,8 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
+from requests.exceptions import ConnectionError, ConnectTimeout
+
 import UFES
 import UFU
 
@@ -34,13 +36,21 @@ class TestUfes(unittest.TestCase):
                                   target_date=UFES_DAY)
         self.assertEqual(set(result), {'goiabeiras'})
 
-    @patch('UFES.requests.get')
+    @patch('public_menu_http.requests.get')
     def test_fetches_each_date_and_does_not_fabricate_gap(self, fetch):
         fetch.side_effect = [Mock(text=self.html), Mock(text='<div class="view-cardapio"></div>')]
         result = UFES.collect(UFES_DAY, UFU_DAY)
         self.assertEqual(fetch.call_count, 2)
         self.assertTrue(fetch.call_args.args[0].endswith('/2026-12-19'))
         self.assertEqual(set(result['goiabeiras']), {'2026-12-18'})
+
+    @patch('public_menu_http.time.sleep')
+    @patch('public_menu_http.requests.get')
+    def test_source_outage_preserves_available_dates(self, fetch, _sleep):
+        fetch.side_effect = [Mock(text=self.html), ConnectionError(), ConnectionError()]
+        result = UFES.collect(UFES_DAY, UFU_DAY)
+        self.assertEqual(set(result['goiabeiras']), {UFES_DAY.isoformat()})
+        self.assertEqual(fetch.call_count, 3)
 
 
 class TestUfu(unittest.TestCase):
@@ -62,15 +72,23 @@ class TestUfu(unittest.TestCase):
         self.assertNotIn('pontal', UFU.parse_menus(source, start=UFU_DAY, end=UFU_DAY))
         self.assertNotIn('gloria', UFU.parse_menus(source, start=UFU_DAY, end=UFU_DAY))
 
-    @patch('UFU.requests.get')
+    @patch('public_menu_http.requests.get')
     def test_collect_checks_http_then_parses(self, fetch):
         fetch.return_value = Mock(text=self.html)
         self.assertIn('santa-monica', UFU.collect(UFU_DAY, UFU_DAY))
         fetch.return_value.raise_for_status.assert_called_once()
 
-    def test_unrelated_page_is_not_a_valid_gap(self):
+    @patch('public_menu_http.time.sleep')
+    @patch('public_menu_http.requests.get', side_effect=ConnectTimeout)
+    def test_source_timeout_is_a_skip_after_retry(self, fetch, _sleep):
+        self.assertEqual(UFU.collect(UFU_DAY, UFU_DAY), {})
+        self.assertEqual(fetch.call_count, 2)
+
+    @patch('public_menu_http.requests.get')
+    def test_unrelated_page_is_not_a_valid_gap(self, fetch):
+        fetch.return_value = Mock(text='<h1>Service unavailable</h1>')
         with self.assertRaisesRegex(ValueError, 'página de cardápio ausente'):
-            UFU.parse_menus('<h1>Service unavailable</h1>', start=UFU_DAY, end=UFU_DAY)
+            UFU.collect(UFU_DAY, UFU_DAY)
 
 
 if __name__ == '__main__':

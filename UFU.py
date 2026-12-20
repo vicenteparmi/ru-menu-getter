@@ -2,7 +2,8 @@
 from datetime import date
 
 from bs4 import BeautifulSoup
-import requests
+
+from public_menu_http import fetch_menu_page
 
 SOURCE = 'https://proae.ufu.br/ru'
 UNIVERSITY = 'UFU'
@@ -70,6 +71,7 @@ def parse_menus(html, *, start, end):
 def collect(start: date, end: date):
     if start > end:
         return {}
-    response = requests.get(SOURCE, timeout=25)
-    response.raise_for_status()
-    return parse_menus(response.text, start=start, end=end)
+    html = fetch_menu_page(SOURCE, label=UNIVERSITY)
+    if html is None:
+        return {}
+    return parse_menus(html, start=start, end=end)
