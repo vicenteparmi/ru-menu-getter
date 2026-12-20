@@ -3,6 +3,18 @@
 require 'date'
 
 module UfabcMenuDates
+  def self.labels(menu)
+    dates = menu.css('.span8').map { |node| node.text.split.first }.compact
+    return dates unless dates.empty?
+
+    unavailable = menu.css('.alert.alert-warning').any? do |notice|
+      notice.text.split.join(' ').casecmp?('Cardápio da semana indisponível')
+    end
+    return [] if unavailable
+
+    raise 'Nenhuma data de cardápio encontrada na fonte UFABC'
+  end
+
   def self.resolve(label, today:)
     match = label.match(/\A(\d{1,2})\/(\d{1,2})\z/)
     raise ArgumentError, "Data inválida na fonte UFABC: #{label.inspect}" unless match

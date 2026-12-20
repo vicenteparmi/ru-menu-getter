@@ -40,10 +40,11 @@ def scrape_menu(name, url, city, firebase, pauses)
   # Initialize the arrays to store the scraped data
   menu = []
 
-  # Get the date of all the menus. The date is in the format 18/03 (day/month) and is inside a css class called "span8", inside a table that can be fount as
-  dates = doc.css(".span8").map { |date| date.text ? date.text.split.first : nil }.compact
-
-  raise 'Nenhuma data de cardápio encontrada na fonte UFABC' if dates.empty?
+  dates = UfabcMenuDates.labels(doc)
+  if dates.empty?
+    puts "[UFABC] #{city}/#{name}: cardápio da semana indisponível na fonte"
+    return
+  end
 
   # Parse the date to the format YYYY-MM-DD
   today = CollectionPauses.today

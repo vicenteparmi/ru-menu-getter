@@ -1,6 +1,7 @@
 require 'minitest/autorun'
 require 'stringio'
 require 'net/http'
+require 'nokogiri'
 require_relative 'source_http'
 
 class UfabcSourceTest < Minitest::Test
@@ -9,7 +10,7 @@ class UfabcSourceTest < Minitest::Test
   def fetch_with(responses)
     calls = 0
     test = self
-    opener = lambda do |**options, &block|
+    opener = lambda do |options, &block|
       test.assert_equal 20, options[:read_timeout]
       calls += 1
       response = responses.shift
@@ -60,6 +61,16 @@ end
 require_relative 'menu_dates'
 
 class UfabcMenuDatesTest < Minitest::Test
+  def test_explicit_unavailability_is_recognized_inside_menu
+    html = '<div class="cardapio-semanal"><div class="alert alert-warning espTopo"><strong></strong>Cardápio da semana indisponível</div></div>'
+    assert_empty UfabcMenuDates.labels(Nokogiri::HTML(html).css('.cardapio-semanal'))
+  end
+
+  def test_missing_dates_without_notice_are_still_an_error
+    html = '<div class="alert alert-warning">Cardápio da semana indisponível</div><div class="cardapio-semanal"></div>'
+    assert_raises(RuntimeError) { UfabcMenuDates.labels(Nokogiri::HTML(html).css('.cardapio-semanal')) }
+  end
+
   def test_resolves_previous_and_next_year_in_same_source_week
     assert_equal '2026-12-31', UfabcMenuDates.resolve('31/12', today: Date.new(2027, 1, 2))
     assert_equal '2027-01-01', UfabcMenuDates.resolve('01/01', today: Date.new(2026, 12, 30))
