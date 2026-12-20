@@ -1,9 +1,9 @@
 import datetime as dt
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from UNB import CITY, discover_weeks, parse_pdf, upload
+from UNB import CITY, closure_notice, collect, discover_weeks, parse_pdf, upload
 
 RESTAURANT = 'ru-darcy-ribeiro'
 
@@ -107,3 +107,45 @@ class UnBTests(unittest.TestCase):
         self.assertGreater(store[menu_path]['timestamp'], 0)
         self.assertEqual(sum(call.args[0] == '' for call in firebase.call.call_args_list), 1)
         self.assertGreaterEqual(sum(call.args[0] == menu_path for call in firebase.call.call_args_list), 2)
+
+    def test_scheduled_collection_uses_only_published_weeks(self):
+        monday = dt.date(2026, 12, 14)
+        pdf = (FIXTURES / RESTAURANT / '2026-12-14.pdf').read_bytes()
+        with patch('UNB.RESTAURANTS', {
+            RESTAURANT: ('Darcy Ribeiro', '/cardapio/'),
+            'ru-gama': ('Gama', '/cardapio-gama/'),
+        }), patch('UNB.request', side_effect=[
+            '<h1>Cardápio Darcy Ribeiro</h1><h2>Confira o cardápio da semana:</h2>'
+            '<a href="/darcy.pdf">14/12/2026 À 20/12/2026</a>',
+            pdf,
+            '<h1>Cardápio Gama</h1><h2>Confira o cardápio da semana:</h2><p>FECHADO</p>',
+        ]):
+            menus, closed = collect(monday, 2, allow_unpublished=True)
+        self.assertEqual(closed, {'ru-gama'})
+        self.assertEqual(len(menus[RESTAURANT]), 7)
+        self.assertEqual(menus['ru-gama'], {})
+
+    def test_closure_notices_are_verified_and_only_owned_notices_are_removed(self):
+        catalog_path = f'menus/{CITY}'
+        units = {
+            'ru-gama': {**closure_notice('Gama'), 'displayMessage': True},
+            'ru-planaltina': {'messageTitle': 'Aviso do campus', 'displayMessage': True},
+            'ru-ceilandia': {'displayMessage': False},
+        }
+        store = {catalog_path: {'university': 'UnB', 'rus': units}}
+        firebase = Mock()
+
+        def call(path, data=None):
+            if data is not None:
+                store.update(data)
+            return store.get(path)
+
+        firebase.call.side_effect = call
+        upload(firebase, dict.fromkeys(units, {}), closed={'ru-ceilandia'},
+               serving_today={'ru-gama', 'ru-planaltina'})
+        self.assertIs(store[f'{catalog_path}/rus/ru-ceilandia/displayMessage'], True)
+        self.assertIs(store[f'{catalog_path}/rus/ru-gama/displayMessage'], False)
+        self.assertNotIn(f'{catalog_path}/rus/ru-planaltina/displayMessage', store)
+        notice_path = f'{catalog_path}/rus/ru-ceilandia/messageContent'
+        self.assertEqual(store[notice_path], closure_notice('Ceilândia')['messageContent'])
+        firebase.call.assert_any_call(notice_path)

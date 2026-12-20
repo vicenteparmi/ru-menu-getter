@@ -1,13 +1,14 @@
 name: Publish UnB dining halls
 
 on:
-  push:
-    tags: ['unb-beta-2026-12']
+  schedule:
+    # 08:23 and 13:23 Brasília time.
+    - cron: '23 11,16 * * *'
   workflow_dispatch:
     inputs:
       start:
-        description: "Monday of the first validated week (YYYY-MM-DD)"
-        required: true
+        description: "Monday to collect (YYYY-MM-DD). Leave empty for current and next weeks."
+        required: false
         type: string
       weeks:
         description: Number of validated weeks
@@ -33,17 +34,15 @@ jobs:
           python-version: '3.11'
       - run: python -m pip install beautifulsoup4 pdfplumber==0.11.8
       - run: python -m unittest discover -s tests -p test_unb.py -v
-      - name: Publish and verify the initial beta
-        if: github.event_name == 'push'
-        env:
-          BASE_URL: ${{ secrets.BASE_URI }}
-          FIREBASE_KEY: ${{ secrets.SECRET }}
-        run: python UNB.py --start 2026-12-14 --weeks 2 --verify-fixtures tests/fixtures/unb --upload
-      - name: Publish and verify selected weeks
-        if: github.event_name == 'workflow_dispatch'
+      - name: Collect current and next weeks and verify publication
         env:
           START_DATE: ${{ inputs.start }}
           WEEK_COUNT: ${{ inputs.weeks }}
           BASE_URL: ${{ secrets.BASE_URI }}
           FIREBASE_KEY: ${{ secrets.SECRET }}
-        run: python UNB.py --start "$START_DATE" --weeks "$WEEK_COUNT" --upload
+        run: |
+          if [ -n "$START_DATE" ]; then
+            python UNB.py --start "$START_DATE" --weeks "$WEEK_COUNT" --upload
+          else
+            python UNB.py --weeks 2 --allow-unpublished --upload
+          fi

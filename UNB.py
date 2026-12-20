@@ -149,23 +149,29 @@ def parse_pdf(content, monday, unit):
     }
 
 
-def collect(start, count):
+def collect(start, count, *, allow_unpublished=False):
     menus = {}
+    closed = set()
     for restaurant, (unit, source) in RESTAURANTS.items():
         links = discover_weeks(request(urljoin(SOURCE, source)), unit)
         days = {}
+        if not links:
+            closed.add(restaurant)
         for offset in range(count):
             monday = start + dt.timedelta(weeks=offset)
             if not links:  # The official source explicitly reports closure.
                 break
             if monday not in links:
+                if allow_unpublished:
+                    print(f'[UnB] {unit}: semana de {monday} ainda sem PDF oficial.', file=sys.stderr)
+                    continue
                 raise ValueError(f'Sem PDF oficial de {unit} para a semana de {monday}')
             try:
                 days.update(parse_pdf(request(links[monday]), monday, unit))
             except (PDFException, ValueError) as error:
                 raise ValueError(f'PDF de {unit} da semana de {monday}: {error}') from error
         menus[restaurant] = days
-    return menus
+    return menus, closed
 
 
 def verify_fixtures(menus, directory):
@@ -178,7 +184,15 @@ def verify_fixtures(menus, directory):
             raise ValueError(f'O cardápio oficial de {unit} diverge do JSON validado para o piloto')
 
 
-def upload(firebase, menus):
+def closure_notice(unit):
+    return {
+        'messageTitle': 'Fechado',
+        'messageContent': f'A UnB informa que o RU {unit} está fechado. '
+                          'Consulte a página oficial da unidade para atualizações.',
+    }
+
+
+def upload(firebase, menus, *, closed=(), serving_today=()):
     catalog_path = f'menus/{CITY}'
     catalog = firebase.call(catalog_path) or {}
     if catalog.get('university', 'UnB') != 'UnB':
@@ -187,6 +201,7 @@ def upload(firebase, menus):
                for key, value in {'name': 'Brasília, Distrito Federal', 'university': 'UnB'}.items()
                if key not in catalog}
     timestamp = int(time.time())
+    confirmed_notices = []
     for restaurant, days in menus.items():
         unit, source = RESTAURANTS[restaurant]
         restaurant_path = f'{catalog_path}/rus/{restaurant}'
@@ -195,10 +210,22 @@ def upload(firebase, menus):
             'name': f'RU {unit}', 'address': f'{unit}, Distrito Federal',
             'url': urljoin(SOURCE, source), 'displayMessage': False,
             'isNew': True, 'status': 'beta', 'updateFrequency': 'weekly',
-            'updateModeIsAuto': False,
+            'updateModeIsAuto': True,
         }
-        changes.update({f'{restaurant_path}/{key}': value for key, value in metadata.items()
-                        if key not in stored})
+        if stored.get('updateModeIsAuto') is False:
+            changes[f'{restaurant_path}/updateModeIsAuto'] = True
+        notice = closure_notice(unit)
+        owns_notice = all(stored.get(key) == value for key, value in notice.items())
+        notice_changes = {}
+        if restaurant in closed and (owns_notice or not stored.get('displayMessage')):
+            notice_changes = {**notice, 'displayMessage': True}
+            confirmed_notices.append(restaurant)
+        elif restaurant in serving_today and owns_notice and stored.get('displayMessage'):
+            notice_changes = {'displayMessage': False}
+        updates = {key: value for key, value in metadata.items() if key not in stored}
+        updates.update(notice_changes)
+        changes.update({f'{restaurant_path}/{key}': value for key, value in updates.items()
+                        if stored.get(key) != value})
         for date, payload in days.items():
             path = f'archive/{restaurant_path}/menus/{date}'
             existing = firebase.call(path) or {}
@@ -211,6 +238,8 @@ def upload(firebase, menus):
         for path, value in changes.items():
             if firebase.call(path) != value:
                 raise RuntimeError(f'Falha na verificação do Firebase em {path}')
+    for restaurant in confirmed_notices:
+        print(f'[UnB] Aviso Fechado publicado e verificado: {restaurant}')
     return sum(len(days) for days in menus.values())
 
 
@@ -221,12 +250,16 @@ def main():
                         default=today - dt.timedelta(days=today.weekday()))
     parser.add_argument('--weeks', type=int, choices=range(1, 5), default=1)
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--allow-unpublished', action='store_true',
+                        help='Coletar apenas as semanas que já têm PDF oficial')
     parser.add_argument('--verify-fixtures', type=Path)
     parser.add_argument('--upload', action='store_true', help='Publicar e reler os dados no Firebase')
     args = parser.parse_args()
     try:
         week_dates(args.start)
-        menus = collect(args.start, args.weeks)
+        menus, closed = collect(args.start, args.weeks, allow_unpublished=args.allow_unpublished)
+        serving_today = {restaurant for restaurant, days in menus.items()
+                         if today.isoformat() in days}
         if args.verify_fixtures:
             verify_fixtures(menus, args.verify_fixtures)
         if args.upload:
@@ -239,7 +272,10 @@ def main():
         if args.output:
             args.output.write_text(result + '\n', encoding='utf-8')
         if args.upload:
-            total = upload(Firebase(os.getenv('BASE_URL'), os.getenv('FIREBASE_KEY')), menus)
+            firebase = Firebase(os.getenv('BASE_URL'), os.getenv('FIREBASE_KEY'))
+            total = upload(firebase, menus, closed=closed, serving_today=serving_today)
+            if closed:
+                print('[UnB] Fechamento oficial confirmado em ' + ', '.join(sorted(closed)))
             print(f'[UnB] {len(menus)} unidades e {total} cardápios diários confirmados no Firebase.')
         elif not args.output:
             print(result)
