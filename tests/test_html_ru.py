@@ -36,6 +36,14 @@ class HtmlCollectorTest(unittest.TestCase):
         self.assertEqual(html_ru.collect(src, DAY, DAY, catalogs), {})
         src.collect.assert_not_called()
 
+    def test_daily_source_does_not_fetch_paused_date_inside_collection_window(self):
+        src = SimpleNamespace(UNIVERSITY='UNI', UNITS=SOURCE.UNITS, collect_dates=Mock(return_value={}))
+        catalogs = {'uni-cidade': {'rus': {'ref_1': {'collectionPauses': {'x': {
+            'startDate': '2026-12-19', 'endDate': '2026-12-19'}}}}}}
+        end = date(2026, 12, 20)
+        self.assertEqual(html_ru.collect(src, DAY, end, catalogs), {})
+        src.collect_dates.assert_called_once_with([DAY, end])
+
     def test_does_not_blindly_publish_to_wrong_university(self):
         db = Mock()
         db.call.return_value = {'university': 'Other'}

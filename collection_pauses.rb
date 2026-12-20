@@ -22,12 +22,16 @@ module CollectionPauses
   def parse(raw)
     return [] if raw.nil?
     raise Error, 'collectionPauses deve ser um mapa' unless raw.is_a?(Hash)
-    raw.values.map do |item|
+    raw.values.each_with_object([]) do |item, intervals|
       raise Error, 'Intervalo inválido em collectionPauses' unless item.is_a?(Hash)
       first = day(item['startDate'])
       last = day(item['endDate'])
       raise Error, 'collectionPauses: início posterior ao fim' if first > last
-      first..last
+      pause_collection = item.fetch('pauseCollection', true)
+      unless pause_collection == true || pause_collection == false
+        raise Error, 'collectionPauses: pauseCollection deve ser booleano'
+      end
+      intervals << (first..last) if pause_collection
     end
   end
 

@@ -1,5 +1,5 @@
-"""Publish the confirmed 2026–2027 RU recess notices and remove them at expiry."""
-from datetime import date, datetime
+"""Migrate confirmed recesses and reconcile their Firebase notices during daily collection."""
+from datetime import date, datetime, timedelta
 import os
 from pathlib import Path
 import sys
@@ -7,7 +7,10 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from UFV import Firebase
+from collection_pauses import parse_pauses
 
+FIRST_DAY = date(2026, 12, 20)
+MIGRATION = 'reviewed-2026-2027'
 RECESS = 'Recesso'
 SPECIAL = 'Horário especial'
 JAN4 = date(2027, 1, 4)
@@ -56,43 +59,94 @@ NOTICES = {
 }
 
 
-def plan(phases, entry, today):
-    actual = (entry.get('messageTitle'), entry.get('messageContent'))
-    owns_notice = actual in {(title, content) for _, title, content in phases}
-    current = next(((title, content) for end, title, content in phases if today < end), None)
-    if current is None:
-        return {'displayMessage': False, 'messageTitle': None, 'messageContent': None} if owns_notice else {}
+# Inclusive intervals with confirmed full closure. Restricted service stays collectable.
+CLOSURES = {
+    'menus/abc/rus/abc': ('2026-12-20', '2027-01-04'),
+    'menus/ufu-uberlandia/rus/santa-monica': ('2026-12-24', '2027-01-03'),
+    'menus/ufu-uberlandia/rus/umuarama': ('2026-12-20', '2027-01-03'),
+    'menus/ufu-ituiutaba/rus/pontal': ('2026-12-20', '2027-02-28'),
+    'menus/ufu-monte-carmelo/rus/monte-carmelo': ('2026-12-20', '2027-02-28'),
+    'menus/ufes-vitoria/rus/goiabeiras': ('2026-12-26', '2026-12-26'),
+    'menus/ufes-vitoria/rus/maruipe': ('2026-12-26', '2026-12-26'),
+    'menus/jaguarao/rus/unipampa-jaguarao': ('2026-12-21', '2027-01-03'),
+}
+
+
+def initial_entries(path, phases):
+    entries = {}
+    start = FIRST_DAY
+    for end, title, content in phases:
+        entries[f'{MIGRATION}-notice-{start.isoformat()}'] = {
+            'startDate': start.isoformat(), 'endDate': (end - timedelta(days=1)).isoformat(),
+            'pauseCollection': False, 'notice': {'title': title, 'content': content},
+        }
+        start = end
+    if path in CLOSURES:
+        start, end = CLOSURES[path]
+        entries[f'{MIGRATION}-closure'] = {
+            'startDate': start, 'endDate': end, 'reason': RECESS,
+        }
+    return entries
+
+
+def plan(entries, entry, phases, today):
+    parse_pauses(entries)
+    active = []
+    for period in entries.values():
+        if not period['startDate'] <= today.isoformat() <= period['endDate'] or 'notice' not in period:
+            continue
+        notice = period['notice']
+        if not isinstance(notice, dict) or any(
+                not isinstance(notice.get(field), str) or not notice[field].strip()
+                for field in ('title', 'content')):
+            raise ValueError('collectionPauses: aviso inválido')
+        active.append((period['startDate'], notice['title'], notice['content']))
+    active.sort(reverse=True)
+    actual = {'title': entry.get('messageTitle'), 'content': entry.get('messageContent')}
+    previous = entry.get('collectionPauseNotice')
+    owns_notice = previous == actual or (
+        not entry.get('collectionPauseMigrations', {}).get(MIGRATION)
+        and any(actual == {'title': title, 'content': content} for _, title, content in phases)
+    )
+    if not active:
+        if owns_notice:
+            return {'displayMessage': False, 'messageTitle': None, 'messageContent': None,
+                    'collectionPauseNotice': None}
+        return {'collectionPauseNotice': None} if previous else {}
     if entry.get('displayMessage') and not owns_notice:
-        return {}
-    title, content = current
-    return {'displayMessage': True, 'messageTitle': title, 'messageContent': content}
+        return {'collectionPauseNotice': None} if previous else {}
+    _, title, content = active[0]
+    return {'displayMessage': True, 'messageTitle': title, 'messageContent': content,
+            'collectionPauseNotice': {'title': title, 'content': content}}
 
 
 def apply(firebase, today):
     changes = {}
-    expected = {}
     for path, phases in NOTICES.items():
         entry = firebase.call(path)
         if not isinstance(entry, dict) or not entry.get('name'):
             print(f'{path}: unidade ausente no catálogo')
             continue
-        desired = plan(phases, entry, today)
-        if not desired:
-            continue
-        expected[path] = desired
+        stored = entry.get('collectionPauses')
+        parse_pauses(stored)
+        entries = dict(stored or {})
+        if not entry.get('collectionPauseMigrations', {}).get(MIGRATION) and FIRST_DAY <= today < MAR1:
+            for key, period in initial_entries(path, phases).items():
+                if key not in entries:
+                    entries[key] = period
+                    changes[f'{path}/collectionPauses/{key}'] = period
+            changes[f'{path}/collectionPauseMigrations/{MIGRATION}'] = True
+        desired = plan(entries, entry, phases, today)
         changes.update({f'{path}/{field}': value for field, value in desired.items()
                         if entry.get(field) != value})
     if changes:
         firebase.call('', changes)
-    for path, desired in expected.items():
-        saved = firebase.call(path)
-        if not isinstance(saved, dict) or any(saved.get(key) != value for key, value in desired.items()):
-            raise RuntimeError(f'{path}: divergência ao reler o aviso')
-        state = 'publicado' if desired['displayMessage'] else 'retirado'
-        print(f'{path}: aviso {state} e verificado')
+    for path, value in changes.items():
+        if firebase.call(path) != value:
+            raise RuntimeError(f'{path}: divergência ao reler a configuração do recesso')
+    print(f'Configuração de recesso sincronizada: {len(changes)} campo(s) atualizados e verificados.')
 
 
 if __name__ == '__main__':
     today = datetime.now(ZoneInfo('America/Sao_Paulo')).date()
-    if date(2026, 12, 20) <= today <= date(2027, 3, 2):
-        apply(Firebase(os.environ.get('BASE_URL'), os.environ.get('FIREBASE_KEY')), today)
+    apply(Firebase(os.environ.get('BASE_URL'), os.environ.get('FIREBASE_KEY')), today)
