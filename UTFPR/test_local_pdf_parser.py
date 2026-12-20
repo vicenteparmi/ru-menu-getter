@@ -12,11 +12,12 @@ class LocalPdfTests(unittest.TestCase):
         for day in columns:
             lunch = parse_meal(day['lunch'], 'almoco')
             self.assertEqual(len(lunch), 12)
-            self.assertTrue(lunch[4].startswith('Opção vegana:'))
+            self.assertTrue(lunch[1].endswith('(opção vegana)'))
+            self.assertEqual(lunch[2:5], ['Arroz', 'Arroz integral', 'Feijão'])
             if day['date'] != '14/11':
                 self.assertEqual(len(parse_meal(day['dinner'], 'jantar')), 12)
-        self.assertIn('LOMBO AO MOLHO DE TOMATE', parse_meal(columns[4]['lunch'], 'almoco'))
-        self.assertIn('FRANGO ASSADO AO MOLHO LARANJA', parse_meal(columns[0]['dinner'], 'jantar'))
+        self.assertEqual('Lombo ao molho de tomate', parse_meal(columns[4]['lunch'], 'almoco')[0])
+        self.assertEqual('Frango assado ao molho laranja', parse_meal(columns[0]['dinner'], 'jantar')[0])
         self.assertIn('Salada II', columns[0]['lunch'])
 
     def test_unknown_or_partial_column_cannot_be_published(self):

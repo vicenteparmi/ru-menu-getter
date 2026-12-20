@@ -13,6 +13,8 @@ import urllib.parse
 import urllib.request
 from zoneinfo import ZoneInfo
 
+from menu_format import format_meal
+
 PORTAL = 'http://cardapio.ufv.br/'
 CITY = 'ufv-vicosa'
 NO_MEALS = 'Sem refeições disponíveis'
@@ -119,7 +121,8 @@ def parse_day(payload, date):
             note = clean(row.get('obs_cardapio') or '')
             if note and f'Observação: {note}' not in meals[meal]:
                 meals[meal].append(f'Observação: {note}')
-    return result
+    return {restaurant: [format_meal(meal) for meal in meals]
+            for restaurant, meals in result.items()}
 
 
 def collect(start, days, pauses=None):

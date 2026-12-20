@@ -15,6 +15,7 @@ import pdfplumber
 from bs4 import BeautifulSoup
 
 from UFV import Firebase, NO_MEALS, WEEKDAYS, request
+from menu_format import format_meal
 
 SOURCE = 'https://www.ipc.pt/acao-social/alimentacao-cantinas-cafetarias/'
 CITY = 'coimbra-pt'
@@ -166,7 +167,7 @@ def parse_rows(rows, start, end):
             raise ValueError(f'Linha de ementa inesperada para {date}: {category}')
     if date != end or any(not items for items in days.values()):
         raise ValueError('Ementa incompleta para o período anunciado')
-    return days
+    return {date: format_meal(items) for date, items in days.items()}
 
 
 def collect(start, end, pauses=None):

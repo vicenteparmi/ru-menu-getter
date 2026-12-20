@@ -79,8 +79,8 @@ def parse_week(image, date, breakfast, *, lunch_only=False):
             salads[-2:] = [' '.join(salads[-2:])]
         main_dish = re.sub(r'\bCame moída\b', 'Carne moída', ' '.join(main))
         main_dish = re.sub(r'\blarania\b', 'laranja', main_dish)
-        items = [main_dish, *sides, ' '.join(garnish), *salads,
-                 ' '.join(vegetarian), ' '.join(dessert)]
+        items = [main_dish, ' '.join(vegetarian) + ' (opção vegetariana)',
+                 *sides, ' '.join(garnish), *salads, ' '.join(dessert)]
         if len(items) < 8 or not any('arroz integral' in item.casefold() for item in items):
             raise ValueError(f'Blumenau: itens insuficientes na coluna de {day}')
         result[day.isoformat()] = payload(day, [breakfast, items, [] if lunch_only else items.copy()])

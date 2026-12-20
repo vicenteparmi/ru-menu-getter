@@ -50,7 +50,7 @@ REGRAS IMPORTANTES:
 6. Cada período deve conter pelo menos uma string não vazia
 7. Se não houver informação para uma refeição, use EXATAMENTE ["Sem refeições disponíveis"]
 8. Capitalize adequadamente os nomes dos pratos
-9. Mantenha opções vegetarianas/veganas quando presentes
+9. Use os rótulos “Prato principal:”, “Opção vegetariana:” e “Opção vegana:” somente quando identificados na fonte
 10. Inclua acompanhamentos e saladas quando mencionados
 
 FORMATO DE SAÍDA (JSON válido, sem comentários):
@@ -58,8 +58,8 @@ FORMATO DE SAÍDA (JSON válido, sem comentários):
   "{current_year}-01-06": {{
     "menu": [
       ["Sem refeições disponíveis"],
-      ["Bife acebolado", "Opção vegana: hambúrguer de feijão", "Arroz", "Feijão", "Salada verde"],
-      ["Frango grelhado", "Opção vegetariana: lasanha de berinjela", "Purê de batata", "Salada mista"]
+      ["Prato principal: Bife acebolado", "Opção vegana: hambúrguer de feijão", "Arroz", "Feijão", "Salada verde"],
+      ["Prato principal: Frango grelhado", "Opção vegetariana: lasanha de berinjela", "Purê de batata", "Salada mista"]
     ],
     "timestamp": 0,
     "weekday": "Segunda-Feira"

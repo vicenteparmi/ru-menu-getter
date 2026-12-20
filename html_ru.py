@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from collection_pauses import is_paused, parse_pauses
 from UFV import Firebase, NO_MEALS, WEEKDAYS
+from menu_format import format_meal
 
 MEALS = ('breakfast', 'lunch', 'dinner')
 BRT = ZoneInfo('America/Sao_Paulo')
@@ -85,7 +86,7 @@ def format_menus(source, raw, start, end, pauses):
                         item = f'{label}: {clean}' if label else clean
                         if item not in items:
                             items.append(item)
-                meals.append(items)
+                meals.append(list(dict.fromkeys(format_meal(items))))
             if any(meals):
                 out.setdefault(unit, {})[day] = {
                     'weekday': WEEKDAYS[current.weekday()],

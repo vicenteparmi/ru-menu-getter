@@ -32,7 +32,7 @@ class UfpeMenuTests(unittest.TestCase):
 
     def test_year_rollover_partial_closure_and_badges(self):
         result = ufpe.parse_menu(menu(), "recife", self.new_year, self.new_year)
-        self.assertEqual(result, {"2027-01-01": {"lunch": {"Prato principal": ["Moqueca & legumes"]}}})
+        self.assertEqual(result, {"2027-01-01": {"lunch": {"Prato principal": ["Moqueca & legumes (opção vegetariana)"]}}})
 
     def test_never_relabels_a_prior_week(self):
         later = date(2027, 1, 8)

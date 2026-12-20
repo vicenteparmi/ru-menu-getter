@@ -63,7 +63,7 @@ class ParserTests(unittest.TestCase):
             [None, 'Vegetariano', 'Arroz de lentilhas'],
             ['3ª FEIRA', 'Feriado', None],
         ], MONDAY, tuesday), {
-            MONDAY: ['Sopa: Creme de legumes', 'Vegetariano: Arroz de lentilhas'],
+            MONDAY: ['Sopa: creme de legumes', 'Arroz de lentilhas (opção vegetariana)'],
             tuesday: [NO_MEALS],
         })
         with self.assertRaisesRegex(ValueError, 'incompleta'):

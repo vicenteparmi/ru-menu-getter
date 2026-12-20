@@ -9,6 +9,7 @@ from datetime import date
 
 import pdfplumber
 from models import WEEKDAYS_PT, validate_menu_data
+from menu_format import format_meal
 
 
 class UnsupportedLayout(ValueError):
@@ -43,8 +44,7 @@ def parse_meal(text, heading):
         if label in LABELS:
             if not pending:
                 raise UnsupportedLayout(f'Missing dish for {label}')
-            value = ' '.join(pending)
-            items.append(('Opção vegana: ' if label == 'opcao vegana' else '') + value)
+            items.append(' '.join(pending))
             labels.append(label)
             pending = []
             if label == 'sobremesa':
@@ -53,7 +53,9 @@ def parse_meal(text, heading):
             pending.append(line)
     if tuple(labels) != LABELS:
         raise UnsupportedLayout(f'Unexpected dish labels: {labels}')
-    return ['Arroz', 'Arroz integral', 'Feijão', *items, 'Suco (200 ml)']
+    main, vegan, *sides = items
+    return format_meal([f'Prato principal: {main}', f'Opção vegana: {vegan}',
+                        'Arroz', 'Arroz integral', 'Feijão', *sides, 'Suco (200 ml)'])
 
 
 def parse_pdf(path, today=None):

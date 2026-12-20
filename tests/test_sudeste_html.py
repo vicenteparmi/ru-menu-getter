@@ -24,6 +24,8 @@ class TestUfes(unittest.TestCase):
         meals = result['goiabeiras'][UFES_DAY.isoformat()]
         self.assertEqual(set(meals), {'breakfast', 'lunch', 'dinner'})
         self.assertEqual(meals['lunch']['Salada'], ['Alface com Laranja', 'Repolhonese'])
+        self.assertEqual(meals['lunch']['Opção vegetariana'],
+                         ['Torta de Proteína de Soja com Queijo (contém glúten / contém lactose)'])
         self.assertIn('contém glúten', meals['breakfast']['Pão'][0])
         self.assertEqual(result['goiabeiras'], result['maruipe'])
 
