@@ -2,6 +2,7 @@
 require 'nokogiri'
 require 'date'
 require 'cgi'
+require_relative '../UFRGS/menu_format'
 
 module UfprMenuParser
   class Error < StandardError; end
@@ -80,7 +81,7 @@ module UfprMenuParser
 
   def self.payload(date, meals)
     { 'weekday' => WEEKDAYS[date.wday],
-      'menu' => meals.map { |items| items.empty? ? [NO_MEALS] : items },
+      'menu' => meals.map { |items| items.empty? ? [NO_MEALS] : MenuFormat.meal(items).uniq },
       'timestamp' => 0 }
   end
 end

@@ -97,7 +97,15 @@ def cca_table(table, text):
         groups = [[clean(v) for v in row[day*3:day*3+3] if clean(v)] for row in table[header+1:]]
         categories = {'Saladas', 'Acompanhamentos', 'Carne', 'Sobremesa'}
         markers = {'FERIADO', 'SEM ATENDIMENTO', 'FECHADO'}
-        items = [' '.join(group) for group in groups if group and ' '.join(group) not in categories]
+        main, other = [], []
+        category = None
+        for group in groups:
+            item = ' '.join(group)
+            if item in categories:
+                category = item
+            elif item:
+                (main if category == 'Carne' else other).append(item)
+        items = main + other
         # A marker can occupy one of the three cells of a row while a dish is in another.
         closure_items = [item for group in groups for item in
                          (group if any(cell.upper() in markers for cell in group) else [' '.join(group)])

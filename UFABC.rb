@@ -22,6 +22,7 @@ data = {
 require_relative 'UFABC/source_http'
 require_relative 'UFABC/menu_dates'
 require_relative 'collection_pauses'
+require_relative 'UFRGS/menu_format'
 
 # Function to scrape the menu
 def scrape_menu(name, url, city, firebase, pauses)
@@ -127,7 +128,7 @@ def scrape_menu(name, url, city, firebase, pauses)
     element = [
       date,
       weekday,
-      [["Sem refeições disponíveis"], almoco[i], jantar[i]],
+      [["Sem refeições disponíveis"], MenuFormat.meal(almoco[i]), MenuFormat.meal(jantar[i])],
       Time.now.to_i
     ]
 

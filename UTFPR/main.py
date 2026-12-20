@@ -16,6 +16,7 @@ from dotenv import load_dotenv
 # This scheduled job runs from UTFPR/, but the shared policy is at repository root.
 sys.path.append(str(Path(__file__).resolve().parents[1]))
 from collection_pauses import is_paused, load_collection_pauses
+from menu_format import format_meal
 
 # Carregar variáveis de ambiente
 load_dotenv()
@@ -88,6 +89,8 @@ def process_pdf_menu(pdf_path: str) -> dict | None:
         return None
     
     log_success("JSON processado e validado com sucesso!")
+    for day in processed_json.values():
+        day['menu'] = [format_meal(meal) for meal in day['menu']]
     return processed_json
 
 

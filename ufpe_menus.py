@@ -119,13 +119,20 @@ def parse_menu(html: str, expected_slug: str, start: date, end: date) -> dict:
                 category = labels[0].text()
                 dishes = []
                 for item in cell.cls("weekly-menu-content-item"):
-                    # The name is a direct span; diet/allergen badges are nested separately.
+                    # The name is a direct span; any dietary badge is nested separately.
                     label = next((child for child in item.children
                                   if isinstance(child, _Node) and child.tag == "span"), None)
                     if label is None or not label.text():
                         raise ValueError(f"UFPE {expected_slug}: missing dish label on {day_date}")
-                    if label.text() not in dishes:
-                        dishes.append(label.text())
+                    dish = label.text()
+                    badges = {badge.text().casefold() for badge in item.find()
+                              if badge.tag == "span" and badge is not label}
+                    if badges & {"vegano", "vegana"}:
+                        dish += " (opção vegana)"
+                    elif badges & {"vegetariano", "vegetariana"}:
+                        dish += " (opção vegetariana)"
+                    if dish not in dishes:
+                        dishes.append(dish)
                 if dishes:
                     categories.setdefault(category, []).extend(dishes)
             if categories:

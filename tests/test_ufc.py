@@ -17,9 +17,10 @@ def page(content, date='24/11'):
 class UfcParserTest(unittest.TestCase):
     day = dt.date(2026, 11, 24)
 
-    def test_preserves_categories_and_allergen_association(self):
+    def test_prioritizes_mains_and_preserves_allergen_association(self):
         html = page('''
           <table class="refeicao almoco">
+            <tr class="item"><td>Salada</td><td>ALFACE</td></tr>
             <tr class="item"><td>Principal</td>
               <td><span>Frango</span><br><span>Creme</span><span> (Contém Lactose)</span></td>
             </tr>
@@ -28,7 +29,7 @@ class UfcParserTest(unittest.TestCase):
         ''')
         self.assertEqual(parse_day(html, self.day)['menu'], [
             [NO_MEALS],
-            ['Principal: Frango', 'Principal: Creme (Contém Lactose)', 'Vegetariano: Soja'],
+            ['Frango', 'Creme (contém lactose)', 'Soja (opção vegetariana)', 'Salada: alface'],
             [NO_MEALS],
         ])
 
@@ -39,7 +40,7 @@ class UfcParserTest(unittest.TestCase):
             "<span>Frango</span></td></tr></table>"
         )
         self.assertEqual(parse_day(html, self.day)['menu'][1], [
-            'Principal: Creme (Contém lactose)', 'Principal: Frango',
+            'Creme (contém lactose)', 'Frango',
         ])
 
     def test_unpublished_day_returns_no_payload(self):
@@ -49,7 +50,7 @@ class UfcParserTest(unittest.TestCase):
         notice = '<table><tr><td colspan="3">Férias acadêmicas</td></tr></table>'
         self.assertIsNone(parse_day(page(notice), self.day))
         meal = '<table class="refeicao almoco"><tr class="item"><td>Principal</td><td>Frango</td></tr></table>'
-        self.assertEqual(parse_day(page(notice + meal), self.day)['menu'][1], ['Principal: Frango'])
+        self.assertEqual(parse_day(page(notice + meal), self.day)['menu'][1], ['Frango'])
 
     def test_official_empty_breakfast_placeholder_preserves_published_lunch(self):
         rows = ''.join(f'<tr class="item"><td>{category}</td><td>&nbsp;</td></tr>'
@@ -57,7 +58,7 @@ class UfcParserTest(unittest.TestCase):
         breakfast = f'<table class="refeicao desjejum">{rows}</table>'
         lunch = '<table class="refeicao almoco"><tr class="item"><td>Principal</td><td>Frango</td></tr></table>'
         self.assertEqual(parse_day(page(breakfast + lunch), self.day)['menu'],
-                         [[NO_MEALS], ['Principal: Frango'], [NO_MEALS]])
+                         [[NO_MEALS], ['Frango'], [NO_MEALS]])
         with self.assertRaisesRegex(ValueError, 'Tabela de almoco vazia'):
             parse_day(page(breakfast + lunch.replace('Frango', '')), self.day)
         with self.assertRaisesRegex(ValueError, 'Nenhuma tabela'):
@@ -69,7 +70,7 @@ class UfcParserTest(unittest.TestCase):
         dinner = f'<table class="refeicao jantar">{rows}</table>'
         lunch = '<table class="refeicao almoco"><tr class="item"><td>Principal</td><td>Frango</td></tr></table>'
         self.assertEqual(parse_day(page(lunch + dinner), self.day)['menu'],
-                         [[NO_MEALS], ['Principal: Frango'], [NO_MEALS]])
+                         [[NO_MEALS], ['Frango'], [NO_MEALS]])
 
     def test_unexpected_markup_and_wrong_date_raise(self):
         for html in (page(''), page('', date='25/11'), '<html></html>'):

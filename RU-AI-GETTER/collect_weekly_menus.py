@@ -15,6 +15,7 @@ from scrapers.pdf_menu import NO_MEALS
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from UFV import Firebase
 from collection_pauses import load_collection_pauses, is_paused
+from menu_format import format_meal
 
 CAMPUSES = {
     'blumenau': ('ufsc-blu', BlumenauScraper),
@@ -51,7 +52,7 @@ def validated_week(menus, date):
                                   for meal in meals):
             raise ValueError(f'Slots de refeições inválidos para {key}')
         if any(meal != [NO_MEALS] for meal in meals):
-            result[key] = day
+            result[key] = dict(day, menu=[format_meal(meal) for meal in meals])
     if not result or (date.weekday() < 5 and date.isoformat() not in menus):
         raise ValueError(f'Cardápio da semana de {date} ausente ou vazio')
     return result

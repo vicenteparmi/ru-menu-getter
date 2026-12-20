@@ -12,6 +12,7 @@ require 'timeout'
 require 'uri'
 require 'nokogiri'
 require_relative 'collection_pauses'
+require_relative 'UFRGS/menu_format'
 
 module UnicampMenus
   NO_MEALS = 'Sem refeições disponíveis'
@@ -131,20 +132,24 @@ module UnicampMenus
         raise Error, 'Cardápio vegano ausente' if vegan.nil? || vegan.empty?
 
         standard_norms = standard.map { |item| TextHelpers.normalized(strip_label(item)) }
-        result = standard.dup
-        vegan.each_with_index do |item, index|
-          value = strip_label(item)
-          next if index.positive? && standard_norms.include?(TextHelpers.normalized(value))
+        standard_main, *standard_sides = MenuFormat.meal(standard)
+        vegan_main, *vegan_sides = vegan_items(vegan, shared: standard_norms)
+        [standard_main, vegan_main, *standard_sides, *vegan_sides].uniq
+      end
 
-          result << "Opção vegana: #{value}"
+      def vegan_items(items, shared: [])
+        items.each_with_index.filter_map do |item, index|
+          value = strip_label(item)
+          next if index.positive? && shared.include?(TextHelpers.normalized(value))
+
+          MenuFormat.dietary_option(value, 'opção vegana')
         end
-        result.uniq
       end
 
       private
 
       def strip_label(item)
-        item.sub(/\A(?:Prato principal|Acompanhamentos?|Guarnição|Salada|Sobremesa|Refresco):\s*/i, '')
+        item.sub(/\A(?:Prato principal|Opção vegana|Acompanhamentos?|Guarnição|Salada|Sobremesa|Refresco):\s*/i, '')
       end
     end
   end
@@ -159,7 +164,7 @@ module UnicampMenus
       raise Error, 'Café da manhã de Campinas não encontrado' unless text
 
       value = text.sub(/.*Cardápio café da manhã:\s*/i, '').sub(/[.]\z/, '')
-      items = value.split(/,|\s+e\s+/i).map { |item| TextHelpers.clean(item).capitalize }.reject(&:empty?)
+      items = value.split(/,|\s+e\s+/i).map { |item| MenuFormat.sentence_case(TextHelpers.clean(item)) }.reject(&:empty?)
       raise Error, 'Café da manhã de Campinas vazio' if items.empty?
 
       items
@@ -268,9 +273,9 @@ module UnicampMenus
         raise Error, "Indicação de restaurantes ausente para #{name}" unless published[:restaurants]
 
         items = if standard == :not_published
-                  [*published[:items].map { |item| "Opção vegana: #{item}" }, 'Cardápio padrão ainda não publicado']
+                  [*MealBuilder.vegan_items(published[:items]), 'Cardápio padrão ainda não publicado']
                 else
-                  [*published[:items], 'Cardápio vegano ainda não publicado']
+                  [*MenuFormat.meal(published[:items]), 'Cardápio vegano ainda não publicado']
                 end
         return { items: items, restaurants: published[:restaurants] }
       end
@@ -376,7 +381,7 @@ module UnicampMenus
       return nil unless table
 
       items = table.css('td').map { |cell| TextHelpers.clean(cell.text).sub(/[.]\z/, '') }.reject(&:empty?)
-      items.reject { |item| item.match?(/sujeito a alterações/i) }
+      MenuFormat.meal(items.reject { |item| item.match?(/sujeito a alterações/i) })
     end
 
     def distribute(date, breakfast, lunch, dinner)

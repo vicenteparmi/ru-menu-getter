@@ -19,10 +19,10 @@ class UfprMenuParserTest < Minitest::Test
     assert_equal 'Quinta-Feira', value['weekday']
     assert_equal 3, value['menu'].size
     assert_includes value['menu'][0], 'Pão de milho ou integral com queijo'
-    assert_includes value['menu'][0], 'Opção vegana: pão vegano ou integral com pasta de amendoim'
+    assert_includes value['menu'][0], 'Pão vegano ou integral com pasta de amendoim (opção vegana)'
     refute_match(/Contém|Contêm|Indicado para veganos/, value['menu'].flatten.join(' '))
     assert value['menu'][1].any? { |item| item.include?('Lombo ao molho ferrugem') }
-    assert value['menu'][1].any? { |item| item.include?('Opção vegana: tomate recheado') }
+    assert_equal 'Tomate recheado com quinoa, soja e espinafre (opção vegana)', value['menu'][1][2]
     assert value['menu'][2].any? { |item| item.include?('Tirinhas de carne') }
   end
 
@@ -69,7 +69,7 @@ class UfprMenuParserTest < Minitest::Test
     assert_raises(UfprMenuParser::NotPublished) { UfprMenuParser.parse(html) }
     # A notice alongside a valid menu must not suppress the menu.
     result = UfprMenuParser.parse(html + day('04/11/2026', 'Arroz'))
-    assert_equal ['Arroz', 'Opção vegana: Feijão', 'Salada'], result['2026-11-04']['menu'][1]
+    assert_equal ['Arroz', 'Feijão (opção vegana)', 'Salada'], result['2026-11-04']['menu'][1]
     # A broken table alongside the notice must remain a real error.
     error = assert_raises(UfprMenuParser::Error) do
       UfprMenuParser.parse(html + '<table><tr><td>Arroz sem data</td></tr></table>')

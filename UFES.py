@@ -55,7 +55,12 @@ def parse_menus(html, *, target_date):
         if not body:
             raise ValueError('UFES: cardápio sem o bloco de pratos esperado')
         categories, category = {}, None
-        for paragraph in body.select('.field-content p'):
+        paragraphs = body.select('.field-content p')
+        vegetarian_markers = {
+            match[1] for paragraph in paragraphs
+            if (match := re.fullmatch(r'(\*+)\s*Preparação vegetariana\.?', _text(paragraph), re.I))
+        }
+        for paragraph in paragraphs:
             line = _text(paragraph)
             if not line:
                 continue
@@ -66,7 +71,15 @@ def parse_menus(html, *, target_date):
             if bold and _text(bold) == line:
                 category = line.rstrip(':')
             elif category:
-                categories.setdefault(category, []).append(line)
+                marker = re.search(r'\*+$', line)
+                display_category = category
+                if marker and marker[0] in vegetarian_markers:
+                    line = line[:marker.start()].rstrip()
+                    if _fold(category.casefold()) == 'opcao':
+                        display_category = 'Opção vegetariana'
+                    else:
+                        line += ' (opção vegetariana)'
+                categories.setdefault(display_category, []).append(line)
         if not categories:
             continue
         for unit in _UNIT_LABELS[label]:

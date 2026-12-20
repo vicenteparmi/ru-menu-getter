@@ -64,7 +64,7 @@ class UnicampMenusTest < Minitest::Test
     assert_equal %w[ra rs ru], result.keys.sort
     assert_equal 3, result['ru']['menu'].length
     assert_equal [UnicampMenus::NO_MEALS], result['ra']['menu'][0]
-    assert result['ru']['menu'][1].any? { |item| item.start_with?('Opção vegana:') }
+    assert_equal ['Carne com legumes', 'Grão-de-bico (opção vegana)'], result['ru']['menu'][1].first(2)
   end
 
   def test_campinas_only_publishes_rs_when_source_says_rs
@@ -92,9 +92,9 @@ class UnicampMenusTest < Minitest::Test
     result = parser.parse_day(html, expected_date: Date.new(2026, 11, 13), breakfast: ['Café'])
     assert_equal %w[ra rs ru], result.keys.sort
     result.each_value do |day|
-      assert_includes day['menu'][2], 'Prato principal: CUBOS DE CARNE AO MOLHO ROTY'
+      assert_includes day['menu'][2], 'Cubos de carne ao molho roty'
       assert_includes day['menu'][2], 'Cardápio vegano ainda não publicado'
-      assert day['menu'][1].any? { |item| item.start_with?('Opção vegana:') }
+      assert day['menu'][1].any? { |item| item.end_with?('(opção vegana)') }
     end
     # Missing markup without the source's explicit notice remains a parser error.
     assert_raises(UnicampMenus::Error) do
@@ -119,8 +119,8 @@ class UnicampMenusTest < Minitest::Test
     result = UnicampMenus::CampinasParser.new.parse_day(html, expected_date: Date.new(2026, 10, 28), breakfast: ['Café'])
     assert_equal %w[ra rs ru], result.keys.sort
     result.each_value do |payload|
-      assert_includes payload['menu'][2], 'Prato principal: FILEZINHO DE FRANGO AO MOLHO DE ERVAS'
-      assert payload['menu'][2].any? { |item| item.start_with?('Opção vegana:') }
+      assert_includes payload['menu'][2], 'Filezinho de frango ao molho de ervas'
+      assert payload['menu'][2].any? { |item| item.end_with?('(opção vegana)') }
     end
   end
 

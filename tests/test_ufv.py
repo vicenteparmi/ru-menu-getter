@@ -17,11 +17,12 @@ class ParserTests(unittest.TestCase):
         parsed = UFV.parse_day(self.payload, self.date)
         self.assertEqual(set(parsed), {'ru-ii', 'ru-iii'})
         self.assertEqual(parsed['ru-ii'][1], parsed['ru-iii'][1])
-        self.assertIn('Prato principal: Frango Cremoso', parsed['ru-ii'][1])
-        self.assertIn('Opção vegana: Ervilha ao Molho Napolitano', parsed['ru-iii'][1])
+        self.assertEqual(parsed['ru-ii'][1][:2], [
+            'Frango cremoso', 'Ervilha ao molho napolitano (opção vegana)',
+        ])
         self.assertEqual(parsed['ru-ii'][0], [])
         self.assertEqual(parsed['ru-ii'][2], [])
-        self.assertTrue(any('Lactose' in item for item in parsed['ru-iii'][0]))
+        self.assertTrue(any('(contém lactose)' in item for item in parsed['ru-iii'][0]))
         menus = UFV.build_menus({self.date: parsed})
         self.assertEqual(menus['ru-ii']['2026-10-29']['menu'][0], [UFV.NO_MEALS])
         self.assertEqual(menus['ru-iii']['2026-10-29']['weekday'], 'Quinta-Feira')

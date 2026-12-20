@@ -16,7 +16,7 @@ class HtmlCollectorTest(unittest.TestCase):
     def test_formats_flutter_payload_and_keeps_meal_positions(self):
         result = html_ru.format_menus(SOURCE, RAW, DAY, DAY, {})
         self.assertEqual(result['ref_1'][ISO], {'weekday': 'Sexta-Feira',
-            'menu': [[html_ru.NO_MEALS], ['Principal: Arroz integral'], [html_ru.NO_MEALS]],
+            'menu': [[html_ru.NO_MEALS], ['Arroz integral'], [html_ru.NO_MEALS]],
             'timestamp': 0})
 
     def test_rejects_out_of_range_dates_and_unknown_unit(self):

@@ -15,6 +15,7 @@ from bs4 import BeautifulSoup, NavigableString
 
 from UFV import Firebase, NO_MEALS, WEEKDAYS
 from collection_pauses import is_paused, load_collection_pauses
+from menu_format import format_meal
 
 @dataclass(frozen=True)
 class Campus:
@@ -120,7 +121,7 @@ def parse_day(html, day):
             }
             if not items and categories != blank_templates.get(period):
                 raise ValueError(f'Tabela de {period} vazia em {day}')
-        menu.append(items or [NO_MEALS])
+        menu.append(format_meal(items) or [NO_MEALS])
 
     if all(meal == [NO_MEALS] for meal in menu):
         raise ValueError(f'Nenhuma tabela de refeição encontrada em {day}')

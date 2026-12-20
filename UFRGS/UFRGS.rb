@@ -5,6 +5,7 @@ require 'firebase'
 require 'json'
 require 'nokogiri'
 require 'open-uri'
+require_relative 'menu_format'
 
 module UfrgsMenus
   SOURCE = 'https://www.ufrgs.br/prae/cardapio-restaurante-universitario/'
@@ -56,7 +57,7 @@ module UfrgsMenus
             next if foods.empty? || foods.any? { |item| item.match?(/\A(?:FECHADO|RECESSO|SEM ATENDIMENTO)\b/i) }
             raise "Refeição duplicada em #{unit}/#{date}" unless meals[:menu][slot] == [NO_MEAL]
 
-            meals[:menu][slot] = foods
+            meals[:menu][slot] = MenuFormat.meal(foods)
           end
         end
       end

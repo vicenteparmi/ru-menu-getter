@@ -30,6 +30,7 @@ class PdfMenuTests(unittest.TestCase):
         self.assertEqual(len(result), 5)
         self.assertEqual(result['2026-10-28']['menu'], [[NO_MEALS]]*3)
         meal = result['2026-10-29']['menu']
+        self.assertEqual(meal[1][0], 'Frango assado')
         self.assertIn('Farofa de cebola', meal[1])
         self.assertEqual(meal[1], meal[2])
         self.assertEqual(meal[0], [NO_MEALS])

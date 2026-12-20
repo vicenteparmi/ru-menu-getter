@@ -28,6 +28,7 @@ def monthly_menu(pdf, month):
                     matches = [re.fullmatch(rf'(\d{{1,2}})/{short_month}', clean(cell), re.I) for cell in row]
                     if any(matches):
                         dates = [month.replace(day=int(m[1])) if m else None for m in matches]
+                        vegetarian = False
                         if any(day and day.weekday() != index for index, day in enumerate(dates)):
                             raise ValueError('Datas divergentes nas colunas de Curitibanos')
                         for day in filter(None, dates):
@@ -51,7 +52,10 @@ def monthly_menu(pdf, month):
                         continue
                     for day, cell in zip(dates, row):
                         if day and clean(cell):
-                            result[day].append(clean(cell))
+                            dish = clean(cell)
+                            if vegetarian:
+                                dish += ' (opção vegetariana)'
+                            result[day].append(dish)
     return {day.isoformat(): payload(day, [[], items, items.copy()])
             for day, items in result.items() if len(items) >= 5 and 'Arroz' in items}
 
