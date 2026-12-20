@@ -81,9 +81,12 @@ def parse_menus(html, *, target_date):
 
 def collect(start: date, end: date):
     """Collect available dates, preserving menus when another date is unavailable."""
+    return collect_dates(start + timedelta(days=offset) for offset in range((end - start).days + 1))
+
+
+def collect_dates(dates):
     output = {}
-    for offset in range((end - start).days + 1):
-        day = start + timedelta(days=offset)
+    for day in dates:
         html = fetch_menu_page(f'{SOURCE}/{day.isoformat()}', label=f'UFES {day}')
         if html is None:
             continue

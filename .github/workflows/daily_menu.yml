@@ -9,7 +9,7 @@ on:
     - cron: '0 13 * * 2'
   push:
     branches: [main]
-    paths: ['UFPR.rb', 'UFPR/**', 'UTFPR/**', '.github/workflows/daily_menu.yml']
+    paths: ['UFPR.rb', 'UFPR/**', 'UTFPR/**', 'scripts/publish_reviewed_ru_notices.py', '.github/workflows/daily_menu.yml']
   workflow_dispatch:
     inputs:
       target:
@@ -131,6 +131,19 @@ jobs:
     #     BASE_URL: ${{ secrets.BASE_URI }}
     #     GCLOUD_PROJECT_ID: ${{ secrets.GCLOUD_PROJECT_ID }}
     #   run: ruby movedata_today.rb
+
+    - name: Set up Python for catalog notices
+      if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.ufpr_dry_run }}
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.11'
+
+    - name: Apply Firebase collection pauses and notices
+      if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.ufpr_dry_run }}
+      env:
+        BASE_URL: ${{ secrets.BASE_URI }}
+        FIREBASE_KEY: ${{ secrets.SECRET }}
+      run: python scripts/publish_reviewed_ru_notices.py
 
   update-ufabc:
     if: >-

@@ -103,7 +103,9 @@ def collect(source, start, end, catalogs=None):
         return {}
     # Weekly HTML may include individually paused RUs; filter again after collection.
     first, last = available[0], available[-1]
-    return format_menus(source, source.collect(first, last), first, last, pauses)
+    collect_dates = getattr(source, 'collect_dates', None)
+    raw = collect_dates(available) if collect_dates is not None else source.collect(first, last)
+    return format_menus(source, raw, first, last, pauses)
 
 
 def catalog_updates(source, units, catalogs):

@@ -24,7 +24,11 @@ def parse_pauses(value):
         start, end = map(dt.date.fromisoformat, raw_dates)
         if start > end:
             raise ValueError('collectionPauses: início posterior ao fim')
-        intervals.append((start, end))
+        pause_collection = entry.get('pauseCollection', True)
+        if not isinstance(pause_collection, bool):
+            raise ValueError('collectionPauses: pauseCollection deve ser booleano')
+        if pause_collection:
+            intervals.append((start, end))
     return tuple(intervals)
 
 
