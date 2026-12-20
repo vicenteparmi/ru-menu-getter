@@ -4,11 +4,15 @@ Unknown layouts are rejected, so the existing Gemini parser can handle them.
 Coordinates separate lunch/dinner; explicit labels delimit each dish.
 """
 import re
+import sys
 import unicodedata
 from datetime import date
+from pathlib import Path
 
 import pdfplumber
 from models import WEEKDAYS_PT, validate_menu_data
+# The parser is also imported directly by jobs running from UTFPR/.
+sys.path.append(str(Path(__file__).resolve().parents[1]))
 from menu_format import format_meal
 
 
