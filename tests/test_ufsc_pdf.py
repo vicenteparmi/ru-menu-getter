@@ -12,7 +12,7 @@ import requests
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'RU-AI-GETTER'))
 from collect_weekly_menus import main as collect_ufsc_menu
 from collection_pauses import parse_pauses
-from scrapers.pdf_menu import cca_table, joinville_table, dates_in_text, NO_MEALS
+from scrapers.pdf_menu import cca_table, parse_cca_tables, joinville_table, dates_in_text, NO_MEALS
 from scrapers.base_scraper import RestaurantScraper
 from scrapers.florianopolis_trindade_scraper import (
     BREAKFAST_UNPUBLISHED, FlorianopolisTrindadeScraper,
@@ -34,6 +34,28 @@ class PdfMenuTests(unittest.TestCase):
         self.assertIn('Farofa de cebola', meal[1])
         self.assertEqual(meal[1], meal[2])
         self.assertEqual(meal[0], [NO_MEALS])
+
+    def test_cca_current_seven_day_pdf_and_wrapped_dishes(self):
+        fixture = json.loads((FIXTURES / 'ufsc-cca-2026-12-21.json').read_text())
+        result = parse_cca_tables(fixture['tables'], fixture['text'])
+        self.assertEqual(len(result), 7)
+        self.assertEqual(result['2026-12-21']['menu'][1][0], 'Ensopado de calabresa')
+        lunch = result['2026-12-22']['menu'][1]
+        self.assertIn('Carne moída com vegetais', lunch)
+        self.assertIn('Macarrão ao alho e óleo', lunch)
+        self.assertEqual(result['2026-12-22']['menu'][2], lunch)
+        self.assertIn('Mix de carnes', result['2026-12-23']['menu'][1])
+        for day in range(24, 28):
+            self.assertEqual(result[f'2026-12-{day}']['menu'], [[NO_MEALS]] * 3)
+
+    def test_cca_rejects_unexplained_blank_day_and_ambiguous_tables(self):
+        fixture = json.loads((FIXTURES / 'ufsc-cca-2026-12-21.json').read_text())
+        table = fixture['tables'][1]
+        with self.assertRaisesRegex(ValueError, 'Expected one CCA'):
+            parse_cca_tables([table, table], fixture['text'])
+        next(row for row in table if row[10] == 'FECHADO')[10] = ''
+        with self.assertRaisesRegex(ValueError, 'Incomplete CCA'):
+            parse_cca_tables(fixture['tables'], fixture['text'])
 
     def test_joinville_real_table_preserves_weekend_breakfast_closure(self):
         result = joinville_table(self.fixture('joinville')['table'])
