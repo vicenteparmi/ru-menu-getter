@@ -17,6 +17,17 @@ JAN4 = date(2027, 1, 4)
 MAR1 = date(2027, 3, 1)
 
 NOTICES = {
+    # Portaria 44/2026/PRAE: https://prae.ufsc.br/portarias/
+    'menus/ufsc-cur/rus/curitibanos': (
+        (date(2027, 2, 1), RECESS, 'Fechado de 19/12 a 31/01.'),
+        (MAR1, SPECIAL, 'Em fevereiro, atendimento de segunda a sexta, apenas almoço.'),
+    ),
+    'menus/ufsc-flo/rus/cca': (
+        (date(2026, 12, 24), SPECIAL, 'Fechado de 24 a 27/12 e de 31/12 a 03/01.'),
+        (date(2026, 12, 28), RECESS, 'Fechado de 24 a 27/12. Retorno em 28/12.'),
+        (date(2026, 12, 31), SPECIAL, 'Fechado de 31/12 a 03/01.'),
+        (JAN4, RECESS, 'Fechado de 31/12 a 03/01. Retorno em 04/01.'),
+    ),
     # https://proap.ufabc.edu.br/nutricao-e-restaurantes-universitarios/cardapio-semanal
     'menus/abc/rus/abc': (
         (date(2027, 1, 5), RECESS, 'RUs fechados para manutenção e recesso de fim de ano. '
@@ -61,6 +72,8 @@ NOTICES = {
 
 # Inclusive intervals with confirmed full closure. Restricted service stays collectable.
 CLOSURES = {
+    'menus/ufsc-cur/rus/curitibanos': ('2026-12-19', '2027-01-31'),
+    'menus/ufsc-flo/rus/cca': ('2026-12-24', '2026-12-27'),
     'menus/abc/rus/abc': ('2026-12-20', '2027-01-04'),
     'menus/ufu-uberlandia/rus/santa-monica': ('2026-12-24', '2027-01-03'),
     'menus/ufu-uberlandia/rus/umuarama': ('2026-12-20', '2027-01-03'),
@@ -69,6 +82,11 @@ CLOSURES = {
     'menus/ufes-vitoria/rus/goiabeiras': ('2026-12-26', '2026-12-26'),
     'menus/ufes-vitoria/rus/maruipe': ('2026-12-26', '2026-12-26'),
     'menus/jaguarao/rus/unipampa-jaguarao': ('2026-12-21', '2027-01-03'),
+}
+
+
+ADDITIONAL_CLOSURES = {
+    'menus/ufsc-flo/rus/cca': (('2026-12-31', '2027-01-03'),),
 }
 
 
@@ -84,6 +102,10 @@ def initial_entries(path, phases):
     if path in CLOSURES:
         start, end = CLOSURES[path]
         entries[f'{MIGRATION}-closure'] = {
+            'startDate': start, 'endDate': end, 'reason': RECESS,
+        }
+    for start, end in ADDITIONAL_CLOSURES.get(path, ()):
+        entries[f'{MIGRATION}-closure-{start}'] = {
             'startDate': start, 'endDate': end, 'reason': RECESS,
         }
     return entries

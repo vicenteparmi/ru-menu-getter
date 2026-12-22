@@ -85,38 +85,74 @@ def joinville_table(table):
     return result
 
 
+def cca_header(table, days):
+    expected = ['segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira',
+                'sexta-feira', 'sábado', 'domingo'][:days]
+    for index, row in enumerate(table):
+        if len(row) != days * 3:
+            continue
+        labels = [clean(' '.join(clean(v) for v in row[col:col+3])).casefold()
+                  for col in range(0, len(row), 3)]
+        if [re.sub(r'\s*-\s*', '-', label) for label in labels] == expected:
+            return index
+    return None
+
+
 def cca_table(table, text):
     dates = dates_in_text(text)
-    if len(dates) != 5 or dates[0].weekday() != 0 or dates[-1].weekday() != 4:
-        raise ValueError('Expected explicit Monday-Friday CCA range')
-    header = next((i for i, row in enumerate(table) if any('Segunda' in clean(v) for v in row)), None)
-    if header is None or any(len(row) != 15 for row in table[header:]):
+    if (len(dates) not in (5, 7) or dates[0].weekday() != 0 or
+            dates != [dates[0] + dt.timedelta(days=n) for n in range(len(dates))]):
+        raise ValueError('Expected explicit Monday-Friday or Monday-Sunday CCA range')
+    header = cca_header(table, len(dates))
+    if header is None or any(len(row) != len(dates) * 3 for row in table[header:]):
         raise ValueError('CCA column layout changed')
     result = {}
+    categories = {'Saladas', 'Acompanhamentos', 'Carne', 'Sobremesa'}
+    markers = {'FERIADO', 'SEM ATENDIMENTO', 'FECHADO'}
     for day, date in enumerate(dates):
-        groups = [[clean(v) for v in row[day*3:day*3+3] if clean(v)] for row in table[header+1:]]
-        categories = {'Saladas', 'Acompanhamentos', 'Carne', 'Sobremesa'}
-        markers = {'FERIADO', 'SEM ATENDIMENTO', 'FECHADO'}
-        main, other = [], []
-        category = None
-        for group in groups:
-            item = ' '.join(group)
-            if item in categories:
-                category = item
-            elif item:
-                (main if category == 'Carne' else other).append(item)
-        items = main + other
-        # A marker can occupy one of the three cells of a row while a dish is in another.
+        groups = [row[day*3:day*3+3] for row in table[header+1:]]
+        # Validate closure independently of layout, including a mixed marker and dish.
         closure_items = [item for group in groups for item in
-                         (group if any(cell.upper() in markers for cell in group) else [' '.join(group)])
+                         (list(filter(None, map(clean, group))) if any(clean(cell).upper() in markers for cell in group)
+                          else [clean(' '.join(clean(cell) for cell in group))])
                          if item and item not in categories]
         if closed_column(closure_items, markers, f'CCA {date}'):
-            items = []
-        elif len(items) < 5 or not any('Arroz' in item for item in items):
+            result[date.isoformat()] = payload(date, [[], [], []])
+            continue
+        main, other = [], []
+        category = None
+        previous = None
+        for group in groups:
+            item = clean(' '.join(clean(v) for v in group))
+            if not item:
+                previous = None
+                continue
+            if item in categories:
+                category = item
+                previous = None
+            else:
+                target = main if category == 'Carne' else other
+                # In the current PDF, a vertically merged cell wraps onto a row
+                # with None on both sides instead of starting a new dish.
+                if group[0] is None and group[2] is None and previous is target:
+                    target[-1] += ' ' + item
+                else:
+                    target.append(item)
+                previous = target
+        items = main + other
+        if len(items) < 5 or not any('Arroz' in item for item in items):
             raise ValueError('Incomplete CCA daily column')
-        # CCA's weekly food table covers lunch/dinner, without breakfast items.
         result[date.isoformat()] = payload(date, [[], items, items.copy()])
     return result
+
+
+def parse_cca_tables(tables, text):
+    # Ignore unrelated logo/header tables; require exactly one weekday table.
+    dates = dates_in_text(text)
+    candidates = [t for t in tables if len(dates) in (5, 7) and cca_header(t, len(dates)) is not None]
+    if len(candidates) != 1:
+        raise ValueError('Expected one CCA weekday menu table')
+    return cca_table(candidates[0], text)
 
 
 def parse_pdf(pdf_bytes, campus):
@@ -125,6 +161,8 @@ def parse_pdf(pdf_bytes, campus):
     with pdfplumber.open(pdf_bytes) as pdf:
         page = pdf.pages[0]
         tables = page.extract_tables()
+        if campus == 'cca':
+            return parse_cca_tables(tables, page.extract_text() or '')
         if len(tables) != 1:
             raise ValueError('Expected one PDF menu table')
-        return joinville_table(tables[0]) if campus == 'joinville' else cca_table(tables[0], page.extract_text() or '')
+        return joinville_table(tables[0])

@@ -20,6 +20,22 @@ class ReviewedRuNoticesTest(unittest.TestCase):
         self.assertFalse(is_paused(date(2027, 1, 4), parse_pauses(periods)))
         self.assertFalse(notices.plan(periods, reopened, self.phases, date(2027, 3, 1))['displayMessage'])
 
+    def test_ufsc_official_disjoint_cca_closures_and_curitibanos(self):
+        cca = 'menus/ufsc-flo/rus/cca'
+        pauses = parse_pauses(notices.initial_entries(cca, notices.NOTICES[cca]))
+        for day in ('2026-12-24', '2026-12-27', '2026-12-31', '2027-01-03'):
+            self.assertTrue(is_paused(date.fromisoformat(day), pauses))
+        for day in ('2026-12-23', '2026-12-28', '2026-12-30', '2027-01-04'):
+            self.assertFalse(is_paused(date.fromisoformat(day), pauses))
+        cur = 'menus/ufsc-cur/rus/curitibanos'
+        periods = notices.initial_entries(cur, notices.NOTICES[cur])
+        pauses = parse_pauses(periods)
+        self.assertTrue(is_paused(date(2026, 12, 19), pauses))
+        self.assertTrue(is_paused(date(2027, 1, 31), pauses))
+        self.assertFalse(is_paused(date(2027, 2, 1), pauses))
+        self.assertEqual(notices.plan(periods, {}, notices.NOTICES[cur], date(2027, 2, 1))['messageTitle'],
+                         'Horário especial')
+
     def test_preserves_unrelated_notices(self):
         entry = {'displayMessage': True, 'messageTitle': 'Manutenção', 'messageContent': 'Aviso local'}
         periods = notices.initial_entries(self.path, self.phases)
