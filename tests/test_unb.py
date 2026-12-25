@@ -1,3 +1,4 @@
+import copy
 import datetime as dt
 import unittest
 from pathlib import Path
@@ -77,6 +78,48 @@ class UnBTests(unittest.TestCase):
             parse_pdf(content, dt.date(2026, 12, 21), 'Darcy Ribeiro')
         with self.assertRaisesRegex(ValueError, 'não identifica o RU Planaltina'):
             parse_pdf(content, dt.date(2026, 12, 14), 'Planaltina')
+
+    def test_planaltina_shared_breakfast_requires_verified_same_week_reference(self):
+        monday = dt.date(2026, 12, 28)
+        darcy = (FIXTURES / RESTAURANT / f'{monday}.pdf').read_bytes()
+        planaltina = (FIXTURES / 'ru-planaltina' / f'{monday}.pdf').read_bytes()
+        reference = parse_pdf(darcy, monday, 'Darcy Ribeiro')
+        with self.assertRaisesRegex(ValueError, 'não identifica o RU Planaltina'):
+            parse_pdf(planaltina, monday, 'Planaltina')
+        parsed = parse_pdf(planaltina, monday, 'Planaltina', darcy_reference=reference)
+        self.assertEqual(parsed, reference)
+        self.assertEqual(len(parsed), 7)
+        self.assertIn('Fruta: Abacaxi', parsed[str(monday)]['menu'][0])
+        self.assertIn('Prato principal padrão: Frango assado com manjericão', parsed[str(monday)]['menu'][1])
+        self.assertIn('Prato principal padrão: Lagarto ao molho escuro', parsed[str(monday)]['menu'][2])
+        inconsistent = copy.deepcopy(reference)
+        inconsistent[str(monday)]['menu'][0].append('Fruta: Incorreta')
+        for invalid in ({}, inconsistent):
+            with self.subTest(reference=bool(invalid)), self.assertRaisesRegex(ValueError, 'não corresponde ao café oficial'):
+                parse_pdf(planaltina, monday, 'Planaltina', darcy_reference=invalid)
+        # A full Darcy document must not be accepted as Planaltina, even if its
+        # food contents happen to match: lunch and dinner need their own headers.
+        with self.assertRaisesRegex(ValueError, 'não corresponde ao café oficial'):
+            parse_pdf(darcy, monday, 'Planaltina', darcy_reference=reference)
+        with self.assertRaisesRegex(ValueError, 'Datas da tabela divergem'):
+            parse_pdf(planaltina, monday + dt.timedelta(weeks=1), 'Planaltina', darcy_reference=reference)
+
+    def test_collect_validates_shared_breakfast_against_independent_pdf(self):
+        monday = dt.date(2026, 12, 28)
+        darcy = (FIXTURES / RESTAURANT / f'{monday}.pdf').read_bytes()
+        planaltina = (FIXTURES / 'ru-planaltina' / f'{monday}.pdf').read_bytes()
+        def html(unit, path):
+            return (f'<h1>Cardápio {unit}</h1><h2>Confira o cardápio da semana:</h2>'
+                    f'<a href="/{path}.pdf">28/12/2026 À 03/01/2027</a>')
+        with patch('UNB.RESTAURANTS', {
+            RESTAURANT: ('Darcy Ribeiro', '/cardapio/'),
+            'ru-planaltina': ('Planaltina', '/cardapio-planaltina/'),
+        }), patch('UNB.request', side_effect=[html('Darcy Ribeiro', 'darcy'), darcy,
+                                             html('Planaltina', 'planaltina'), planaltina]):
+            menus, closed = collect(monday, 1)
+        self.assertEqual(closed, set())
+        self.assertEqual(menus[RESTAURANT], menus['ru-planaltina'])
+        self.assertEqual(len(menus['ru-planaltina']), 7)
 
     def test_upload_preserves_admin_fields_and_verifies_atomic_patch(self):
         catalog_path = f'menus/{CITY}'

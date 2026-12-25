@@ -78,10 +78,14 @@ def discover_weeks(html, unit):
     return weeks
 
 
+class UnitHeaderMismatch(ValueError):
+    pass
+
+
 def parse_meal(page, dates, unit):
     text = page.extract_text() or ''
     if not re.search(rf'^CARDÁPIO SEMANAL\s*[–—-]\s*{re.escape(unit)}[ \t]*$', text, re.I | re.M):
-        raise ValueError(f'O PDF não identifica o RU {unit}')
+        raise UnitHeaderMismatch(f'O PDF não identifica o RU {unit}')
     table = page.find_table()
     if table is None:
         raise ValueError('Tabela de cardápio ausente')
@@ -131,12 +135,28 @@ def parse_meal(page, dates, unit):
     return MEALS.index(meal_labels.pop()), items
 
 
-def parse_pdf(content, monday, unit):
+def parse_pdf(content, monday, unit, *, darcy_reference=None):
     dates = week_dates(monday)
     meals = {}
     with pdfplumber.open(io.BytesIO(content)) as document:
         for page in document.pages:
-            slot, items = parse_meal(page, dates, unit)
+            try:
+                slot, items = parse_meal(page, dates, unit)
+            except UnitHeaderMismatch as error:
+                # The official Planaltina PDF occasionally reuses Darcy Ribeiro's
+                # breakfast page. Both units officially share the menu, but only
+                # accept this header mix-up if every breakfast cell matches the
+                # independently validated Darcy PDF for the exact same week.
+                # Lunch and dinner must still explicitly identify Planaltina.
+                if unit != 'Planaltina' or darcy_reference is None:
+                    raise
+                slot, items = parse_meal(page, dates, 'Darcy Ribeiro')
+                if slot != 0 or any(
+                    date.isoformat() not in darcy_reference
+                    or items[date] != darcy_reference[date.isoformat()]['menu'][0]
+                    for date in dates
+                ):
+                    raise ValueError('Página com cabeçalho Darcy Ribeiro não corresponde ao café oficial da mesma semana') from error
             if slot in meals:
                 raise ValueError('Refeição duplicada no PDF')
             meals[slot] = items
@@ -167,7 +187,8 @@ def collect(start, count, *, allow_unpublished=False):
                     continue
                 raise ValueError(f'Sem PDF oficial de {unit} para a semana de {monday}')
             try:
-                days.update(parse_pdf(request(links[monday]), monday, unit))
+                options = {'darcy_reference': menus.get('ru-darcy-ribeiro')} if unit == 'Planaltina' else {}
+                days.update(parse_pdf(request(links[monday]), monday, unit, **options))
             except (PDFException, ValueError) as error:
                 raise ValueError(f'PDF de {unit} da semana de {monday}: {error}') from error
         menus[restaurant] = days
@@ -179,7 +200,13 @@ def verify_fixtures(menus, directory):
         unit = RESTAURANTS[restaurant][0]
         expected = {}
         for pdf in sorted((directory / restaurant).glob('*.pdf')):
-            expected.update(parse_pdf(pdf.read_bytes(), dt.date.fromisoformat(pdf.stem), unit))
+            monday = dt.date.fromisoformat(pdf.stem)
+            options = {}
+            if unit == 'Planaltina':
+                reference = directory / 'ru-darcy-ribeiro' / pdf.name
+                if reference.is_file():
+                    options['darcy_reference'] = parse_pdf(reference.read_bytes(), monday, 'Darcy Ribeiro')
+            expected.update(parse_pdf(pdf.read_bytes(), monday, unit, **options))
         if days != expected:
             raise ValueError(f'O cardápio oficial de {unit} diverge do JSON validado para o piloto')
 
