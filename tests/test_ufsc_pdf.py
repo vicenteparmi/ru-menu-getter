@@ -111,6 +111,20 @@ class PdfMenuTests(unittest.TestCase):
         result = cca_table(table, 'Cardápio de 28/12/2026 a 01/01/2027')
         self.assertEqual(list(result), ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01'])
 
+    def test_cca_cross_year_pdf_with_two_digit_start_year(self):
+        fixture = json.loads((FIXTURES / 'ufsc-cca-2026-12-28.json').read_text())
+        result = parse_cca_tables(fixture['tables'], fixture['text'])
+        self.assertEqual(list(result), [
+            '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31',
+            '2027-01-01', '2027-01-02', '2027-01-03',
+        ])
+        self.assertEqual(result['2026-12-28']['menu'][1][0], 'Fricassê de frango')
+        self.assertIn('Macarrão ao alho poró', result['2026-12-28']['menu'][1])
+        self.assertIn('Macarrão com espinafre', result['2026-12-30']['menu'][1])
+        self.assertEqual(result['2026-12-29']['menu'][2], result['2026-12-29']['menu'][1])
+        for day in ('2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'):
+            self.assertEqual(result[day]['menu'], [[NO_MEALS]] * 3)
+
     def test_cca_rejects_closed_marker_mixed_with_dishes(self):
         fixture = self.fixture('cca')
         table = copy.deepcopy(fixture['table'])
@@ -133,6 +147,24 @@ class PdfMenuTests(unittest.TestCase):
         self.assertEqual(dates[0], dt.date(2026, 9, 28))
         self.assertEqual(dates[-1], dt.date(2026, 10, 2))
         self.assertEqual(dates_in_text('Cardápio de 26 a 30/10'), [])
+
+    def test_two_digit_years_and_cross_year_week_range(self):
+        expected = [dt.date(2026, 12, 28) + dt.timedelta(days=n) for n in range(7)]
+        for header in (
+            'Cardápio de 28/12/26 a 03/01/2027',
+            'Cardápio de 28/12/2026 a 03/01/27',
+            'Cardápio de 28/12/26 a 03/01/27',
+            'Cardápio de 28.12.26 a 03.01.2027',
+            'Cardápio de 28/12/2026 a 03/01/2027',
+        ):
+            with self.subTest(header=header):
+                self.assertEqual(dates_in_text(header), expected)
+        self.assertEqual(dates_in_text('28/12/26'), [dt.date(2026, 12, 28)])
+        self.assertEqual(dates_in_text('03/01/2027'), [dt.date(2027, 1, 3)])
+        self.assertEqual(
+            dates_in_text('Cardápio de 21 a 27/12/26'),
+            [dt.date(2026, 12, 21) + dt.timedelta(days=n) for n in range(7)],
+        )
 
     def test_trindade_publishes_main_pdf_without_borrowing_previous_breakfast(self):
         monday = dt.date(2026, 11, 30)

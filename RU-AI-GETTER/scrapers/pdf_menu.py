@@ -10,18 +10,27 @@ def clean(value):
     return ' '.join((value or '').split())
 
 
+def _year(value):
+    year = int(value)
+    return year + 2000 if year < 100 else year
+
+
+def _numeric_date(day, month, year):
+    return dt.date(_year(year), int(month), int(day))
+
+
 def dates_in_text(text):
-    dates = {dt.datetime.strptime(value, '%d/%m/%Y').date()
-             for value in re.findall(r'\b\d{2}/\d{2}/\d{4}\b', text)}
+    dates = {_numeric_date(day, month, year)
+             for day, month, year in re.findall(r'\b(\d{2})/(\d{2})/(\d{4}|\d{2})\b', text)}
     match = re.search(
-        r'Cardápio\s+de\s+(\d{1,2})(?:[./](\d{1,2})(?:[./](\d{4}))?)?'
-        r'\s+[aà]\s+(\d{1,2})[./](\d{1,2})[./](\d{4})', text, re.I,
+        r'Cardápio\s+de\s+(\d{1,2})(?:[./](\d{1,2})(?:[./](\d{4}|\d{2}))?)?'
+        r'\s+[aà]\s+(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})', text, re.I,
     )
     if match:
         day1, month1, year1, day2, month2, year2 = match.groups()
-        month1, month2, year2 = int(month1 or month2), int(month2), int(year2)
+        month1, month2, year2 = int(month1 or month2), int(month2), _year(year2)
         end = dt.date(year2, month2, int(day2))
-        start = dt.date(int(year1) if year1 else year2 - (month1 > month2), month1, int(day1))
+        start = dt.date(_year(year1) if year1 else year2 - (month1 > month2), month1, int(day1))
         if not 0 <= (end-start).days <= 6:
             raise ValueError('Unexpected PDF week range')
         dates.update(start + dt.timedelta(days=n) for n in range((end-start).days+1))
